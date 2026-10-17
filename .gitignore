@@ -1,27 +1,24 @@
 # Python
 __pycache__/
-*.pyc
-*.pyw
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Env / secrets
 .env
 .env.local
-*.env.*
-venv/
-venv/
-.env.example
 
-# Docker
-.dockerignore
-
-# Apify specific
-.actor/output
-.runtime/
-
-# Outputs (local)
+# Local runtime data
 outputs/
+storage/
 
-# GitHub Actions
-.github/workflows/*.yml.output
-
-# sensitive
-*.pem
-*.key
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

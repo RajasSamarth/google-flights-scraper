@@ -1,0 +1,43 @@
+{
+    "$schema": "https://apify.com/schemas/v1/dataset.ide.json",
+    "actorSpecification": 1,
+    "fields": {},
+    "views": {
+        "overview": {
+            "title": "Flights",
+            "transformation": {
+                "fields": [
+                    "airline",
+                    "flight_no",
+                    "dep_airport",
+                    "arr_airport",
+                    "dep_time",
+                    "arr_time",
+                    "flight_date",
+                    "duration",
+                    "stops",
+                    "price",
+                    "currency",
+                    "booking_link"
+                ]
+            },
+            "display": {
+                "component": "table",
+                "properties": {
+                    "airline": { "label": "Airline", "format": "text" },
+                    "flight_no": { "label": "Flight", "format": "text" },
+                    "dep_airport": { "label": "From", "format": "text" },
+                    "arr_airport": { "label": "To", "format": "text" },
+                    "dep_time": { "label": "Departure", "format": "text" },
+                    "arr_time": { "label": "Arrival", "format": "text" },
+                    "flight_date": { "label": "Date", "format": "text" },
+                    "duration": { "label": "Duration", "format": "text" },
+                    "stops": { "label": "Stops", "format": "number" },
+                    "price": { "label": "Price", "format": "number" },
+                    "currency": { "label": "Currency", "format": "text" },
+                    "booking_link": { "label": "Link", "format": "link" }
+                }
+            }
+        }
+    }
+}

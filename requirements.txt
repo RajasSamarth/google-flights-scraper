@@ -1,10 +1,22 @@
+# --- API layer (FastAPI) ---
 fastapi>=0.109
 uvicorn>=0.25
 pydantic>=2.5
+
+# --- Scraping ---
 playwright>=1.42
+httpx>=0.25
+
+# --- Data / export ---
 pandas>=2.0
 openpyxl>=3.1
-httpx>=0.25
+
+# --- Config ---
+python-dotenv>=1.0
+
+# --- Apify Actor SDK ---
+apify>=4.0.0, <5.0.0
+
+# --- Tests ---
 pytest>=8.0
 pytest-asyncio>=0.23
-python-dotenv>=1.0

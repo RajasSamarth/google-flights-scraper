@@ -1,0 +1,21 @@
+.git
+.github
+.venv
+venv
+
+# Local storage / outputs
+storage
+outputs
+.pytest_cache
+**/__pycache__
+*.py[cod]
+
+# Secrets & local env
+.env
+.env.local
+
+# Docs / editor
+.idea
+.vscode
+*.md
+!README.md
