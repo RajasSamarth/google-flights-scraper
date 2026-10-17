@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Flights Scraper</title>
+<style>
+body{font-family:system-ui,Arial,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#1a1a1a}
+h1{font-size:22px} .card{border:1px solid #ddd;border-radius:10px;padding:16px;margin:12px 0}
+label{display:block;font-size:13px;margin:8px 0 2px} input,select{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px} .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+button{padding:10px 16px;border:0;border-radius:8px;background:#1a73e8;color:#fff;cursor:pointer;font-size:15px}
+button:disabled{opacity:.6} table{width:100%;border-collapse:collapse;font-size:13px;margin-top:12px}
+th,td{border:1px solid #e2e2e2;padding:6px 8px;text-align:left} th{background:#f6f8fc}
+#status{font-size:14px;margin-top:8px} .muted{color:#666;font-size:13px}
+.leg{border:1px dashed #bbb;border-radius:8px;padding:10px;margin:8px 0}
+</style>
+</head>
+<body>
+<h1>Google Flights Scraper</h1>
+<p class="muted">Search flights, preview results, download Excel (Flights + Search Info).</p>
+<div class="card">
+<label>X-API-Key</label>
+<input id="apikey" value="dev-key-123">
+<div class="row">
+<div><label>Trip type</label>
+<select id="trip"><option value="one-way">one-way</option><option value="round-trip">round-trip</option><option value="multi-city">multi-city</option></select></div>
+<div><label>Currency</label><select id="cur"><option>INR</option><option>USD</option><option>AED</option><option>EUR</option><option>GBP</option></select></div>
+</div>
+<div id="simple">
+<div class="row"><div><label>Departure — type city or code</label><input id="dep" value="BOM" list="dl-dep" autocomplete="off" placeholder="Mumbai..."><datalist id="dl-dep"></datalist></div>
+<div><label>Destination — type city or code</label><input id="dst" value="DEL" list="dl-dst" autocomplete="off" placeholder="Delhi..."><datalist id="dl-dst"></datalist></div></div>
+<div class="row"><div><label>Outbound YYYY-MM-DD</label><input id="out" value="2026-12-01"></div>
+<div><label>Return YYYY-MM-DD (round-trip)</label><input id="ret" value=""></div></div>
+</div>
+<div id="legs" style="display:none"></div>
+<div class="row3">
+<div><label>Adults</label><input id="ad" type="number" value="1" min="1" max="9"></div>
+<div><label>Children</label><input id="ch" type="number" value="0" min="0" max="8"></div>
+<div><label>Infants</label><input id="inf" type="number" value="0" min="0" max="4"></div>
+</div>
+<div class="row3">
+<div><label>Class</label><select id="cls"><option value="economy">economy</option><option value="premium">premium</option><option value="business">business</option><option value="first">first</option></select></div>
+<div><label>Stops</label><select id="stops"><option value="any">any</option><option value="nonstop">nonstop</option><option value="1-stop">1-stop</option></select></div>
+<div><label>Max results</label><input id="max" type="number" value="50" min="1" max="500"></div>
+</div>
+<div style="margin-top:12px"><button id="go">Search flights</button>
+<label style="display:inline;font-size:13px;margin-left:10px"><input id="fresh" type="checkbox" checked style="width:auto"> Force fresh scrape (ignore cache — prices change fast)</label></div>
+<div id="status"></div>
+</div>
+<div class="card" id="out2" style="display:none">
+<h3 style="margin:0">Results <span id="note" class="muted"></span></h3>
+<div style="margin-top:8px"><button id="dl" disabled>Download Excel</button></div>
+<div style="overflow:auto"><table id="tbl"><thead><tr><th>Airline</th><th>Dep</th><th>Arr</th><th>Dep time</th><th>Arr time</th><th>Duration</th><th>Stops</th><th>Price</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const trip=$('trip'), simple=$('simple'), legsBox=$('legs');
+function renderLegs(){
+  const multi=trip.value==='multi-city';
+  simple.style.display=multi?'none':'block'; legsBox.style.display=multi?'block':'none';
+  if(multi&&!legsBox.children.length){ addLeg('BOM','DEL','2026-12-01'); addLeg('DEL','BOM','2026-12-10'); }
+}
+function addLeg(o='',d='',dt=''){ const div=document.createElement('div'); div.className='leg';
+  const n=legsBox.children.length;
+  div.innerHTML=`<div class="row3"><div><label>From — city or code</label><input value="${o}" class="lo" list="dl-leg${n}a" autocomplete="off" placeholder="City..."><datalist id="dl-leg${n}a"></datalist></div><div><label>To — city or code</label><input value="${d}" class="ld" list="dl-leg${n}b" autocomplete="off" placeholder="City..."><datalist id="dl-leg${n}b"></datalist></div><div><label>Date</label><input value="${dt}" class="lt"></div></div>`;
+  legsBox.appendChild(div);
+  wireSuggest(div.querySelector('.lo'),div.querySelector(`#dl-leg${n}a`));
+  wireSuggest(div.querySelector('.ld'),div.querySelector(`#dl-leg${n}b`)); }
+trip.onchange=renderLegs; renderLegs();
+// Airport autocomplete: type 1+ chars -> GET /airports/suggest -> datalist "BOM — Mumbai, ...".
+// Submit parses the IATA code from "BOM — ..." or a bare "bom"/"Mumbai" value.
+let suggestTimer=null;
+async function fillDatalist(input,dl){
+  const key=$('apikey').value.trim(), q=input.value.trim();
+  if(q.length<1){ dl.innerHTML=''; return; }
+  try{ const r=await fetch(`/airports/suggest?q=${encodeURIComponent(q)}&limit=8`,{headers:{'X-API-Key':key}});
+    if(!r.ok) return; const j=await r.json();
+    dl.innerHTML=j.results.map(a=>`<option value="${a.code} — ${a.city}, ${a.name}">${a.code} — ${a.city}</option>`).join('');
+  }catch(e){}
+}
+function wireSuggest(input,dl){
+  input.addEventListener('input',()=>{ clearTimeout(suggestTimer); suggestTimer=setTimeout(()=>fillDatalist(input,dl),180); });
+  input.addEventListener('focus',()=>fillDatalist(input,dl));
+}
+wireSuggest($('dep'),$('dl-dep')); wireSuggest($('dst'),$('dl-dst'));
+function parseCode(v){
+  v=(v||'').trim().toUpperCase();
+  const m=v.match(/^([A-Z]{3})\b/); if(m) return m[1];
+  return v;
+}
+$('go').onclick=async()=>{
+  const key=$('apikey').value.trim(), H={'Content-Type':'application/json','X-API-Key':key};
+  $('status').textContent='Searching flights from Google Flights...'; $('out2').style.display='none'; $('dl').disabled=true;
+  let body={trip_type:trip.value,adults:+$('ad').value,children:+$('ch').value,infants:+$('inf').value,
+    cabin_class:$('cls').value,currency:$('cur').value,stops:$('stops').value,max_results:+$('max').value,
+    force_fresh:$('fresh').checked};
+  if(trip.value==='multi-city'){ body.legs=[...legsBox.children].map(x=>({origin:parseCode(x.querySelector('.lo').value),destination:parseCode(x.querySelector('.ld').value),date:x.querySelector('.lt').value})); body.trip_type='multi-city'; }
+  else{ body.departure=parseCode($('dep').value); body.destination=parseCode($('dst').value); body.outbound_date=$('out').value; if(trip.value==='round-trip'){body.return_date=$('ret').value;} }
+  try {
+    let r=await fetch('/search',{method:'POST',headers:H,body:JSON.stringify(body)});
+    if(!r.ok){ $('status').textContent='Error '+r.status+' : '+(await r.text()).slice(0,300); return; }
+    const data=await r.json();
+    if(data.flights){
+      const fresh=data.cached?'CACHED':(data.scraped_at?('LIVE scraped '+data.scraped_at):'live');
+      $('status').textContent=`Completed: ${data.note||''} [${fresh}]`;
+      displayFlights(data.flights, data.job_id, key, data.note);
+      return;
+    }
+    // Fallback if background job was queued
+    const {job_id}=data;
+    $('status').textContent='Job '+job_id+' queued — scraping (~25s live)...';
+    for(let i=0;i<90;i++){ await new Promise(s=>setTimeout(s,2000));
+      let s=await fetch('/status/'+job_id,{headers:{'X-API-Key':key}}); let j=await s.json();
+      const fresh=j.cached?'CACHED':(j.scraped_at?('LIVE scraped '+j.scraped_at):'live');
+      $('status').textContent=`Job ${job_id}: ${j.status} — ${j.note||''} [${fresh}]`;
+      if(j.status==='done'){ showPreview(job_id,key,j.note); return; }
+      if(j.status==='failed'){ $('status').textContent='Failed: '+(j.error||''); return; }
+    }
+    $('status').textContent='Timed out waiting. Check /status later.';
+  } catch(err) {
+    $('status').textContent='Request failed: '+err.message;
+  }
+};
+function displayFlights(flights, job_id, key, note){
+  $('note').textContent=note||'';
+  const tb=document.querySelector('#tbl tbody'); tb.innerHTML='';
+  for(const f of flights){ const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${f.airline||''}</td><td>${f.dep_airport||''}</td><td>${f.arr_airport||''}</td><td>${f.dep_time||''}</td><td>${f.arr_time||''}</td><td>${f.duration||''}</td><td>${f.stops??''}</td><td>${f.price??''} ${f.currency||''}</td><td>${f.detail_status}</td>`;
+    tb.appendChild(tr); }
+  $('out2').style.display='block';
+  const dl=$('dl'); dl.disabled=false;
+  dl.onclick=async()=>{ const a=document.createElement('a');
+    const resp=await fetch('/download/'+job_id,{headers:{'X-API-Key':key}});
+    const blob=await resp.blob(); a.href=URL.createObjectURL(blob); a.download=`flights_${job_id}.xlsx`; a.click(); };
+}
+async function showPreview(job_id,key,note){
+  let r=await fetch(`/results/${job_id}?limit=50`,{headers:{'X-API-Key':key}}); let j=await r.json();
+  displayFlights(j.flights, job_id, key, note);
+}
+</script>
+</body>
+</html>
