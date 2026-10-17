@@ -7,28 +7,28 @@
         "departure": {
             "title": "Departure airport",
             "type": "string",
-            "description": "Origin IATA code, e.g. BOM",
+            "description": "Origin IATA code, e.g. BOM.",
             "editor": "textfield",
             "prefill": "BOM"
         },
         "destination": {
             "title": "Destination airport",
             "type": "string",
-            "description": "Destination IATA code, e.g. DEL",
+            "description": "Destination IATA code, e.g. DEL.",
             "editor": "textfield",
             "prefill": "DEL"
         },
         "outbound_date": {
             "title": "Outbound date",
             "type": "string",
-            "description": "Departure date in YYYY-MM-DD format",
+            "description": "Departure date in YYYY-MM-DD format.",
             "editor": "textfield",
             "prefill": "2026-12-01"
         },
         "return_date": {
             "title": "Return date",
             "type": "string",
-            "description": "Return date (YYYY-MM-DD). Required only for round-trip.",
+            "description": "Return date (YYYY-MM-DD). Required only for round-trip searches.",
             "editor": "textfield"
         },
         "legs": {
@@ -39,16 +39,29 @@
             "items": {
                 "type": "object",
                 "properties": {
-                    "origin": { "type": "string", "title": "Origin IATA" },
-                    "destination": { "type": "string", "title": "Destination IATA" },
-                    "date": { "type": "string", "title": "Date (YYYY-MM-DD)" }
-                }
+                    "origin": {
+                        "type": "string",
+                        "title": "Origin",
+                        "description": "Origin IATA code for this leg, e.g. BOM."
+                    },
+                    "destination": {
+                        "type": "string",
+                        "title": "Destination",
+                        "description": "Destination IATA code for this leg, e.g. DEL."
+                    },
+                    "date": {
+                        "type": "string",
+                        "title": "Date",
+                        "description": "Leg date in YYYY-MM-DD format."
+                    }
+                },
+                "required": ["origin", "destination", "date"]
             }
         },
         "trip_type": {
             "title": "Trip type",
             "type": "string",
-            "description": "One-way, round-trip or multi-city",
+            "description": "One-way, round-trip or multi-city.",
             "editor": "select",
             "enum": ["one-way", "round-trip", "multi-city"],
             "enumTitles": ["One way", "Round trip", "Multi-city"],
@@ -57,6 +70,7 @@
         "cabin_class": {
             "title": "Cabin class",
             "type": "string",
+            "description": "Cabin class to search in.",
             "editor": "select",
             "enum": ["economy", "premium", "business", "first"],
             "enumTitles": ["Economy", "Premium economy", "Business", "First"],
@@ -65,6 +79,7 @@
         "adults": {
             "title": "Adults",
             "type": "integer",
+            "description": "Number of adult passengers (1-9).",
             "default": 1,
             "minimum": 1,
             "maximum": 9
@@ -72,6 +87,7 @@
         "children": {
             "title": "Children",
             "type": "integer",
+            "description": "Number of child passengers (0-8).",
             "default": 0,
             "minimum": 0,
             "maximum": 8
@@ -79,6 +95,7 @@
         "infants": {
             "title": "Infants",
             "type": "integer",
+            "description": "Number of infant passengers (0-4).",
             "default": 0,
             "minimum": 0,
             "maximum": 4
@@ -86,13 +103,14 @@
         "currency": {
             "title": "Currency",
             "type": "string",
-            "description": "3-letter currency code, e.g. USD, INR, EUR",
+            "description": "3-letter currency code for prices, e.g. USD, INR, EUR.",
             "editor": "textfield",
             "default": "USD"
         },
         "stops": {
             "title": "Stops",
             "type": "string",
+            "description": "Maximum number of stops to allow.",
             "editor": "select",
             "enum": ["any", "nonstop", "1-stop", "2-stops"],
             "enumTitles": ["Any", "Nonstop", "1 stop", "2 stops"],
@@ -101,7 +119,7 @@
         "max_results": {
             "title": "Max results",
             "type": "integer",
-            "description": "Maximum number of flights to return",
+            "description": "Maximum number of flights to return.",
             "default": 50,
             "minimum": 1,
             "maximum": 500
