@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+*.pyw
+.env
+.env.local
+*.env.*
+venv/
+venv/
+.env.example
+
+# Docker
+.dockerignore
+
+# Apify specific
+.actor/output
+.runtime/
+
+# Outputs (local)
+outputs/
+
+# GitHub Actions
+.github/workflows/*.yml.output
+
+# sensitive
+*.pem
+*.key
