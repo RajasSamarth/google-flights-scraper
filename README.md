@@ -34,3 +34,70 @@ $env:USE_PLAYWRIGHT_SOURCE=1; uvicorn app.main:app --port 8002
 
 ## Hard lessons encoded
 See `app/services/collector.py`, `app/services/exporter.py`, `app/services/iata_resolver.py`, `app/config.py`.
+
+---
+
+## Apify Actor
+
+This project also ships as an **Apify Actor** (Python + Playwright). The Actor wrapper lives in
+`src/main.py` and reuses the same scraping engine in `app/`.
+
+```
+.actor/actor.json          # Actor metadata (name, version, build tag)
+.actor/input_schema.json   # Console/API input form
+.actor/dataset_schema.json # Dataset table view for scraped flights
+Dockerfile                 # Built from apify/actor-python-playwright
+src/__main__.py            # `python -m src` entry point
+src/main.py                # Reads input, runs search, pushes results
+.github/workflows/deploy.yml  # CI/CD: test -> push to Apify
+```
+
+### What it outputs
+
+* **Dataset** – one row per flight (`airline`, `flight_no`, `dep_airport`, `arr_airport`,
+  `dep_time`, `arr_time`, `flight_date`, `duration`, `stops`, `price`, `currency`,
+  `booking_link`, …).
+* **Key-value store**
+  * `SUMMARY` – search metadata (totals, notes, timestamps).
+  * `OUTPUT` – the rendered Excel workbook.
+
+### Run locally
+
+```powershell
+pip install -r requirements.txt
+$env:APIFY_TOKEN="<your-token>"     # optional, only needed to run on the platform
+apify run                            # uses INPUT.json / .actor input
+# or, without the CLI:
+python -m src
+```
+
+## CI/CD (GitHub Actions -> Apify)
+
+`.github/workflows/deploy.yml` runs on every push to `main` (and on manual dispatch):
+
+1. **test** – installs dependencies and runs `pytest`.
+2. **deploy** – pushes the Actor to Apify and builds it via
+   [`apify/push-actor-action`](https://github.com/apify/push-actor-action).
+
+### One-time setup
+
+1. Create an Apify API token: **Apify Console → Settings → API & Integrations**.
+2. Add it as a GitHub repository secret named `APIFY_TOKEN`:
+
+   ```powershell
+   gh secret set APIFY_TOKEN --repo <owner>/<repo>
+   ```
+
+   (or **Repo → Settings → Secrets and variables → Actions → New repository secret**).
+
+That's it. Push to `main` and the Actor is deployed and built automatically. The Actor is
+created on Apify under the name in `.actor/actor.json` (`google-flights-scraper`) on the first
+push.
+
+### Manual deploy (no CI)
+
+```powershell
+npm install -g apify-cli
+apify login --token "<APIFY_TOKEN>"
+apify push
+```
