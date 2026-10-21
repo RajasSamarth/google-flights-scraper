@@ -40,7 +40,7 @@ jobs:
       - name: Create schedule on Apify
         env:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
-          ACTOR_ID: ${{ vars.APIFY_ACTOR_ID || 'arceus15~google-flights-scraper' }}
+          ACTOR_ID: ${{ vars.APIFY_ACTOR_ID || '5R4NSePZNT57MAgRN' }}
           SCHEDULE_NAME: ${{ inputs.name }}
           CRON: ${{ inputs.cron }}
           TZ: ${{ inputs.timezone }}

@@ -6,14 +6,14 @@ machine is off. Run it once with your Apify API token:
     PowerShell:
         $env:APIFY_TOKEN = "apify_api_..."
         python scripts/setup_schedule.py `
-            --actor-id arceus15~google-flights-scraper `
+            --actor-id 5R4NSePZNT57MAgRN `
             --cron "0 8 * * *" `
             --timezone "Asia/Kolkata" `
             --input '{\"departure\":\"BOM\",\"destination\":\"DEL\",\"outbound_date\":\"2026-12-01\",\"max_results\":50}'
 
     Bash:
         APIFY_TOKEN=apify_api_... python scripts/setup_schedule.py \
-            --actor-id arceus15~google-flights-scraper \
+            --actor-id 5R4NSePZNT57MAgRN \
             --cron "0 8 * * *" \
             --timezone "Asia/Kolkata" \
             --input '{"departure":"BOM","destination":"DEL","outbound_date":"2026-12-01"}'

@@ -150,7 +150,7 @@ Create a native Apify schedule (runs even when your machine is off):
 ```powershell
 $env:APIFY_TOKEN = "apify_api_..."
 python scripts/setup_schedule.py `
-  --actor-id arceus15~google-flights-scraper `
+  --actor-id 5R4NSePZNT57MAgRN `
   --cron "0 8 * * *" `
   --timezone "Asia/Kolkata" `
   --input '{"departure":"BOM","destination":"DEL","outbound_date":"2026-12-01"}'
@@ -169,7 +169,7 @@ results) against the deployed Actor:
 
 ```powershell
 $env:APIFY_TOKEN = "apify_api_..."
-python scripts/qa_matrix.py --actor-id arceus15~google-flights-scraper
+python scripts/qa_matrix.py --actor-id 5R4NSePZNT57MAgRN
 ```
 
 It prints a pass/fail table with dataset row counts, minimum prices and filter

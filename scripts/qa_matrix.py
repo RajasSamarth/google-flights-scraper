@@ -119,7 +119,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="QA matrix for the flights Actor.")
     parser.add_argument(
         "--actor-id",
-        default=os.getenv("APIFY_ACTOR_ID", "arceus15~google-flights-scraper"),
+        default=os.getenv("APIFY_ACTOR_ID", "5R4NSePZNT57MAgRN"),
         help="Actor ID or username~actor-name slug.",
     )
     parser.add_argument("--outbound", default="2026-12-01")
