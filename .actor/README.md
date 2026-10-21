@@ -2,7 +2,7 @@
 
 **Google Flights Scraper** turns a Google Flights search into a clean, structured dataset you can filter, export, and monitor.
 
-Give it an origin, a destination and a date — or a list of multi-city legs — and it returns **one row per flight** with the **price, airline, flight number, departure and arrival times, duration, stops, layovers, airports, cabin class and a link back to Google Flights**.
+Give it an origin, a destination and a date — or a list of multi-city legs — and it returns **one row per flight** with the **price, airline, departure and arrival times, duration, stops, airports, cabin class and a link back to Google Flights**.
 
 It supports **one-way, round-trip and multi-city** trips, **economy through first class**, multiple passengers, and the filters fare trackers actually use: airline, total price, **price per person**, maximum duration, departure-time window and result order.
 
@@ -13,17 +13,15 @@ Because it runs on Apify, you also get **scheduling, run monitoring, proxy rotat
 | Field | Example | Meaning |
 |---|---|---|
 | `airline` | `IndiGo` | Operating airline |
-| `flight_no` | `6E 123` | Flight number |
 | `dep_airport` / `arr_airport` | `BOM` / `DEL` | Origin and destination airports |
 | `dep_time` / `arr_time` | `08:00 AM` / `10:10 AM` | Local departure and arrival times |
 | `flight_date` | `2026-12-01` | Flight date |
 | `duration` / `duration_min` | `2h 10m` / `130` | Total journey time |
 | `stops` | `0` | Number of stops |
-| `layovers` | `DEL 1h 25m` | Connecting airports and layover times |
 | `price` / `currency` | `5480.0` / `INR` | Price Google displays for the search |
 | `cabin_class` | `economy` | Cabin searched |
 | `trip_type` | `one-way` | Trip type searched |
-| `booking_link` | `https://www.google.com/travel/flights/...` | Link back to the itinerary on Google Flights, when available |
+| `booking_link` | `https://www.google.com/travel/flights/...` | Google Flights search URL for that leg |
 | `detail_status` | `Complete` | Whether the detail view was read |
 | `price_missing` | `false` | True when Google showed "price unavailable" |
 
@@ -169,7 +167,6 @@ One row per flight. Rows keep Google's order unless you set `sort_by`. Unpriced 
 ```json
 {
   "airline": "IndiGo",
-  "flight_no": "6E 123",
   "dep_airport": "BOM",
   "arr_airport": "DEL",
   "dep_time": "08:00 AM",
@@ -178,7 +175,6 @@ One row per flight. Rows keep Google's order unless you set `sort_by`. Unpriced 
   "duration": "2h 10m",
   "duration_min": 130,
   "stops": 0,
-  "layovers": null,
   "price": 5480.0,
   "currency": "INR",
   "cabin_class": "economy",
@@ -308,6 +304,7 @@ It drives a real browser, which renders the same page a person sees. That is mor
 - **Multi-city is per leg**, not a single through-ticket price.
 - **No booking, seat selection, hotels or car hire.**
 - **Result depth is limited** to what Google exposes for the route and date.
+- **Flight numbers and per-layover details are not extracted** — `stops` is, so you can filter nonstop versus connecting flights.
 - **Not every row has a price** — Google sometimes shows "price unavailable"; those rows are flagged.
 
 ## Support

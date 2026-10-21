@@ -58,9 +58,9 @@ src/main.py                # Reads input, runs search, pushes results
 
 ### What it outputs
 
-* **Dataset** – one row per flight (`airline`, `flight_no`, `dep_airport`, `arr_airport`,
-  `dep_time`, `arr_time`, `flight_date`, `duration`, `stops`, `price`, `currency`,
-  `booking_link`, …).
+* **Dataset** – one row per flight (`airline`, `dep_airport`, `arr_airport`,
+  `dep_time`, `arr_time`, `flight_date`, `duration`, `duration_min`, `stops`,
+  `price`, `currency`, `booking_link`, …).
 * **Key-value store**
   * `SUMMARY` – search metadata (totals, notes, timestamps).
   * `OUTPUT` – the rendered Excel workbook.

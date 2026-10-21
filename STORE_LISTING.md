@@ -32,7 +32,7 @@ Airline, price and duration filters, price-drop alerts and Excel export.
 Scrape live flight results from Google Flights in a structured, analysis-ready format.
 
 **What you get**
-- Airline, flight number, departure/arrival time, duration, stops, layovers and price
+- Airline, departure/arrival time, duration, stops and price
 - One-way, round-trip and multi-city searches
 - Economy, premium economy, business and first
 - Multiple passengers (adults, children, infants)
@@ -90,7 +90,7 @@ Benchmark against the existing Google Flights Actors before picking a model:
 
 | Model | Suggested starting point |
 |---|---|
-| Pay per result | ~$1.00–$2.00 per 1,000 flight rows |
+| Pay per result | ~$0.50–$1.50 per 1,000 flight rows |
 | Rental | ~$10–$25 per day |
 
 A browser-based Actor costs more compute per run than a pure-HTTP scraper, so
