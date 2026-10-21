@@ -58,6 +58,8 @@ async def execute_search(job_id: str, req: FlightSearchRequest) -> dict:
         scraped_at = datetime.now().isoformat(timespec="seconds")
         total_avail = meta.get("total_available", len(records))
         note = col.partial_note(records, total_avail)
+        if meta.get("filter_warning"):
+            note = f"{note} | {meta['filter_warning']}"
         info = SearchInfo(
             query=f"{req.trip_type.value} {req.cabin_class.value}",
             legs=legs, trip_type=req.trip_type.value, cabin_class=req.cabin_class.value,
@@ -83,6 +85,8 @@ async def execute_search(job_id: str, req: FlightSearchRequest) -> dict:
             "download_url": f"/download/{job_id}",
             "cached": bool(meta.get("cached", False)),
             "raw_total": int(meta.get("raw_total", 0) or 0),
+            "price_stats": meta.get("price_stats"),
+            "filter_warning": meta.get("filter_warning"),
             "scraped_at": scraped_at,
             "flights": flights_dump,
         }

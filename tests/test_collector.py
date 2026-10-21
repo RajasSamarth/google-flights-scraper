@@ -118,3 +118,32 @@ def test_stale_cache_not_reused():
         assert col.cache_get(col.cache_key(req)) is None
     finally:
         _cfg.CACHE_TTL_SECONDS = old_ttl
+
+
+def test_filters_never_silently_erase_all_results():
+    """A too-tight filter must return unfiltered rows plus a price-range warning."""
+    from app.models import FlightRecord
+
+    class PricedSource:
+        async def search_leg(self, leg, params):
+            base = dict(dep_airport="BOM", arr_airport="DEL", flight_date="2026-12-01",
+                        cabin_class="economy", trip_type="one-way", currency="INR",
+                        booking_link="http://x", detail_status="Skipped",
+                        detail_failed=True)
+            return ([
+                FlightRecord(airline="IndiGo", dep_time="08:00 AM", arr_time="10:00 AM",
+                             duration="2h", stops=0, price=15000.0, **base),
+                FlightRecord(airline="Air India", dep_time="09:00 AM", arr_time="11:00 AM",
+                             duration="2h", stops=0, price=18000.0, **base),
+            ], {"feeds": ["t"], "feed_exhausted": True})
+
+        async def enrich(self, r):
+            return r
+
+    col._cache.clear()
+    recs, meta = asyncio.run(col.collect(_req(max_price=10000), PricedSource()))
+    assert len(recs) == 2  # fallback returns the unfiltered rows
+    assert meta["filter_warning"]
+    assert meta["price_stats"]["min_price"] == 15000.0
+    assert meta["price_stats"]["max_price"] == 18000.0
+

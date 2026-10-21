@@ -220,6 +220,15 @@ async def _run(actor_input: dict) -> None:
     Actor.log.info(
         "Scraped %d flight(s) (%d raw row(s) before filters).", len(flights), raw_total
     )
+    stats = result.get("price_stats") or {}
+    if stats:
+        Actor.log.info(
+            "Parsed prices: %s..%s %s (%s of %s rows priced).",
+            stats.get("min_price"), stats.get("max_price"),
+            stats.get("currency"), stats.get("priced"), stats.get("count"),
+        )
+    if result.get("filter_warning"):
+        Actor.log.warning(result["filter_warning"])
 
     if flights:
         await Actor.push_data(flights)

@@ -229,12 +229,38 @@ async def collect(req: FlightSearchRequest, source: BusinessDataSource) -> tuple
             merged.append(r)
 
     merged = clean_all(merged)
-    merged = apply_filters(merged, req)
-    cache_set(key, merged, legs_exhausted)
+    priced = [r.price for r in merged if r.price is not None]
+    price_stats = {
+        "count": len(merged),
+        "priced": len(priced),
+        "min_price": min(priced) if priced else None,
+        "max_price": max(priced) if priced else None,
+        "currency": req.currency,
+    }
+    filtered = apply_filters(merged, req)
+    filter_warning = None
+    if merged and not filtered:
+        # Never let a too-tight filter silently turn a successful scrape into an
+        # empty run. Surface the real price range and return the unfiltered rows.
+        if price_stats["priced"] == 0:
+            filter_warning = (
+                f"All {len(merged)} scraped flights were removed by filters, but none "
+                f"had a parsed price (price parsing may be failing). Returning unfiltered results."
+            )
+        else:
+            filter_warning = (
+                f"All {len(merged)} scraped flights were removed by your filters. "
+                f"Parsed price range: {price_stats['min_price']}..{price_stats['max_price']} "
+                f"{req.currency} ({price_stats['priced']} priced). Returning unfiltered results."
+            )
+        log.warning(filter_warning)
+        filtered = merged
+    cache_set(key, filtered, legs_exhausted)
     # total_available = unique post-dedupe/filter count (raw aria nodes duplicate ~5x).
-    return _slice(merged, req.max_results), {
+    return _slice(filtered, req.max_results), {
         "cached": False, "legs_exhausted": legs_exhausted,
-        "total_available": len(merged), "raw_total": raw_total,
+        "total_available": len(filtered), "raw_total": raw_total,
+        "price_stats": price_stats, "filter_warning": filter_warning,
     }
 
 

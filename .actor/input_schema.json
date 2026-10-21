@@ -140,7 +140,7 @@
         "max_price": {
             "title": "Max price",
             "type": "number",
-            "description": "Optional. Keep only flights at or below this price (in the chosen currency).",
+            "description": "Optional. Keep only flights at or below this price (in the chosen currency). Google shows the total for all passengers, so set this generously or leave empty.",
             "minimum": 0
         },
         "max_duration_minutes": {
