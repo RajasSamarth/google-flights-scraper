@@ -30,7 +30,12 @@ os.environ.setdefault("OUTPUT_DIR", "./outputs")
 
 from app.models import FlightSearchRequest  # noqa: E402
 from app.services.jobs import search_flights_direct  # noqa: E402
-from .actor_utils import apply_relative_dates, effective_format, record_key  # noqa: E402
+from .actor_utils import (  # noqa: E402
+    apply_relative_dates,
+    effective_format,
+    record_key,
+    rows_to_export,
+)
 
 # Surface the engine's INFO/WARNING logs in the Apify run log.
 _app_log = logging.getLogger("app")
@@ -233,15 +238,43 @@ async def _run(actor_input: dict) -> None:
     if result.get("filter_warning"):
         Actor.log.warning(result["filter_warning"])
 
+    billed_flights = flights
+    charged_count = 0
+    pay_per_event = False
+    excel_allowed = True
     if flights:
-        await Actor.push_data(flights)
+        charge_result = await Actor.push_data(flights)
+        pay_per_event = bool(
+            Actor.get_charging_manager().get_pricing_info().is_pay_per_event
+        )
+        charged_count = int(getattr(charge_result, "charged_count", 0) or 0)
+        limit_reached = bool(
+            getattr(charge_result, "event_charge_limit_reached", False)
+        )
+        if pay_per_event and limit_reached:
+            # The user's spending limit clipped the dataset. Never expose the
+            # uncharged tail through the Excel workbook.
+            billed_flights = rows_to_export(flights, charged_count, True)
+            excel_allowed = False
+            Actor.log.warning(
+                "Spending limit reached: saved %d of %d flight(s). "
+                "The Excel export is skipped so uncharged rows are not exposed.",
+                charged_count,
+                len(flights),
+            )
 
     # Summary (everything except the large flight array) + price analytics.
     summary = {key: value for key, value in result.items() if key != "flights"}
-    price_stats = _price_stats(flights, history)
+    price_stats = _price_stats(billed_flights, history)
     summary.update(price_stats)
     summary["route_key"] = route_key
     summary["record_key"] = history_key
+    summary["billing"] = {
+        "pay_per_event": pay_per_event,
+        "rows_returned": len(flights),
+        "rows_saved": len(billed_flights),
+        "rows_charged": charged_count if pay_per_event else 0,
+    }
     summary["filters"] = {
         "airlines": request.airlines,
         "max_price": request.max_price,
@@ -255,7 +288,11 @@ async def _run(actor_input: dict) -> None:
 
     # Excel export -> key-value store.
     file_path = result.get("file_path")
-    if file_path and Path(file_path).exists():
+    if file_path and Path(file_path).exists() and not excel_allowed:
+        Actor.log.warning(
+            "Excel export skipped because the run hit the user's spending limit."
+        )
+    elif file_path and Path(file_path).exists():
         try:
             await Actor.set_value(
                 "OUTPUT",

@@ -80,22 +80,42 @@ Scrape live flight results from Google Flights in a structured, analysis-ready f
 - Use responsibly and respect Google's terms of service.
 ```
 
-## Pricing suggestion
+## Pricing
 
-The Actor is currently **not monetized**. Anyone can run it from the Store for
-free (they still pay Apify platform usage). To charge for it, enable
-**Publishing → Monetization**.
+Primary event: **`apify-default-dataset-item`** — **$0.001 per flight row**
+(=$1 per 1,000 rows).
 
-Benchmark against the existing Google Flights Actors before picking a model:
+| Event | Price | Notes |
+|---|---|---|
+| Flight result | $0.001 | Primary event; charged per row saved to the default dataset |
+| Actor start | $0.0025 per GB | ~$0.005 for the default 2 GB run; charged once per run |
 
-| Model | Suggested starting point |
-|---|---|
-| Pay per result | ~$0.50–$1.50 per 1,000 flight rows |
-| Rental | ~$10–$25 per day |
+A 100-row run costs about **$0.11**. A 500-row run costs about **$0.51**.
+That is roughly half the **$2 per 1,000 rows** charged by the leading Google
+Flights Actor, with a similar ~$0.005 start fee.
 
-A browser-based Actor costs more compute per run than a pure-HTTP scraper, so
-set a **minimum charge per run** or a per-result price that covers proxy and
-browser time. Review Apify's pricing docs for the current options.
+Set the pricing with the manual workflow (uses the `APIFY_TOKEN` secret):
+
+**Actions → “Set Apify monetization” → Run workflow**
+
+- `result_price`: `0.001`
+- `start_price`: `0.0025`
+- `apply`: `true`
+
+Or locally:
+
+```powershell
+$env:APIFY_TOKEN = "apify_api_..."
+python scripts/setup_monetization.py --apply
+```
+
+The script prints the current pricing first and is safe to re-run. Apify may
+reject pricing changes made too frequently; wait a few minutes and retry if
+that happens.
+
+The per-result price also covers the Excel workbook and price-history tracking.
+If a user's **Maximum charge** cap is reached mid-run, the Actor stops saving
+rows and skips the Excel export, so uncharged rows are never exposed.
 
 ## Source code & privacy
 
@@ -107,8 +127,9 @@ browser time. Review Apify's pricing docs for the current options.
   is not shown when `.actor/README.md` exists.
 - Never put `APIFY_TOKEN`, webhook URLs, `.env` values or local-run commands in
   `.actor/README.md` or the input schema.
-- **Hiding the source prevents copying, not free usage.** A public Store Actor is
-  runnable by anyone unless you enable monetization or keep it private/unlisted.
+- **Hiding the source prevents copying, not free usage.** Monetization is now
+  configured with per-result pricing; without it, a public Store Actor is
+  runnable for free.
 
 ## Legal note
 

@@ -227,16 +227,20 @@ A daily run at 08:00 with a 10% threshold gives you a simple fare-watch service 
 
 ## How much does it cost?
 
-This Actor is billed through **Apify platform usage** — compute time and proxy bandwidth. There is no separate per-result fee unless the **Pricing** tab shows one.
+This Actor is paid **per result**, with a small per-run start fee:
 
-A typical search takes **20–90 seconds** and uses a small amount of proxy traffic, so a single run usually costs a few cents. Costs scale with:
+| Event | Price |
+|---|---|
+| Flight result | **$1 per 1,000 rows** ($0.001 per row) |
+| Actor start | **$0.0025 per GB** — about **$0.005 per run** at the default 2 GB |
 
-- **Runtime** — multi-city runs scrape each leg.
-- **Memory** — a real browser needs more than a pure-HTTP scraper.
-- **Proxy traffic** — residential proxies cost more per GB than datacenter proxies.
-- **`max_results`** — cap it when you only need the top flights.
+A typical **100-row run costs about $0.11**; a 500-row run costs about $0.51. The per-result price includes the dataset rows, the Excel workbook and price-history tracking. Apify platform usage is included in the per-event price.
 
-Leave `force_fresh` off to reuse the short-lived cache for repeated identical searches.
+- You are charged only for rows that are saved to the dataset.
+- A run that returns no rows is charged only the start fee.
+- Set **`max_results`** to cap the cost of a run.
+- Apify's **Maximum charge** setting caps your spend per run. If the cap is reached, the Actor stops saving rows and skips the Excel export, so you are not charged for data you did not receive.
+- Cached results are still billed per row, because they are still returned to you.
 
 ## FAQ
 

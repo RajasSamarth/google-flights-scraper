@@ -2,7 +2,12 @@
 import re
 from datetime import date
 
-from src.actor_utils import apply_relative_dates, effective_format, record_key
+from src.actor_utils import (
+    apply_relative_dates,
+    effective_format,
+    record_key,
+    rows_to_export,
+)
 
 # Apify KVS record keys may only use these characters.
 ALLOWED = re.compile(r"^[A-Za-z0-9!\-_.'()]+$")
@@ -84,3 +89,20 @@ def test_relative_dates_ignored_for_multi_city():
 def test_relative_dates_noop_without_fields():
     payload = {"departure": "BOM", "outbound_date": "2026-12-01"}
     assert apply_relative_dates(payload, {}, today=date(2026, 10, 21)) == payload
+
+
+def test_rows_to_export_keeps_everything_when_unmetered():
+    flights = [{"id": i} for i in range(3)]
+    assert rows_to_export(flights, 0, False) == flights
+
+
+def test_rows_to_export_clips_to_charged_rows():
+    flights = [{"id": i} for i in range(3)]
+    assert rows_to_export(flights, 2, True) == flights[:2]
+
+
+def test_rows_to_export_handles_zero_and_overcount():
+    flights = [{"id": i} for i in range(3)]
+    assert rows_to_export(flights, 0, True) == []
+    assert rows_to_export(flights, -1, True) == []
+    assert rows_to_export(flights, 99, True) == flights

@@ -62,6 +62,25 @@ def apply_relative_dates(
     return out
 
 
+def rows_to_export(
+    flights: list[dict],
+    charged_count: int,
+    is_pay_per_event: bool,
+) -> list[dict]:
+    """Return only the rows the platform actually saved (and charged for).
+
+    In pay-per-event mode ``Actor.push_data`` stops at the user's spending
+    limit. The Excel workbook is built from the same result set, so it must be
+    clipped to the charged rows; otherwise a user could set a tiny spending
+    limit, receive no dataset rows, and still download every row from the
+    workbook for free.
+    """
+    if not is_pay_per_event:
+        return flights
+    limit = max(0, min(int(charged_count), len(flights)))
+    return flights[:limit]
+
+
 def effective_format(url: str, fmt: str = "json") -> str:
     """Resolve the webhook payload shape, auto-detecting known providers.
 

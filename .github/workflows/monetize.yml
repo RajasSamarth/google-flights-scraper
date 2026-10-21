@@ -1,0 +1,45 @@
+name: Set Apify monetization
+
+on:
+  workflow_dispatch:
+    inputs:
+      result_price:
+        description: "USD per flight row (0.001 = $1 per 1,000 rows)"
+        required: true
+        default: "0.001"
+      start_price:
+        description: "USD per actor-start event (charged once per GB of memory)"
+        required: true
+        default: "0.0025"
+      apply:
+        description: "Write the pricing. Leave false for a dry run."
+        type: boolean
+        default: false
+
+jobs:
+  monetize:
+    name: Configure pay-per-event pricing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install HTTP client
+        run: python -m pip install httpx
+
+      - name: Read or update pricing
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          ARGS=""
+          if [ "$APPLY" = "true" ]; then ARGS="--apply"; fi
+          python scripts/setup_monetization.py \
+            --actor-id 5R4NSePZNT57MAgRN \
+            --result-price "${{ inputs.result_price }}" \
+            --start-price "${{ inputs.start_price }}" \
+            $ARGS

@@ -73,7 +73,12 @@ def main() -> None:
     parser.add_argument("--timezone", default="UTC", help="IANA timezone (default: UTC).")
     parser.add_argument("--input", default="{}", help="Actor input as a JSON string.")
     parser.add_argument("--timeout", type=int, default=1800, help="Run timeout in seconds.")
-    parser.add_argument("--memory", type=int, default=4096, help="Memory in MB.")
+    parser.add_argument(
+        "--memory",
+        type=int,
+        default=2048,
+        help="Memory in MB (default: 2048, matching actor.json).",
+    )
     parser.add_argument("--max-charge", type=float, default=2.0, help="Max USD charge per run.")
     args = parser.parse_args()
 

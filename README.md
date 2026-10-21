@@ -108,6 +108,39 @@ apify push
 
 ---
 
+## Monetization (pay per event)
+
+Pricing is stored on Apify, not in `actor.json`. The Actor uses two synthetic
+events, so no manual `Actor.charge` calls are needed:
+
+| Event | Price | Charged |
+|---|---|---|
+| `apify-default-dataset-item` | $0.001/row | Once per row saved to the default dataset |
+| `apify-actor-start` | $0.0025/GB | Once per run (2 events at the default 2 GB) |
+
+Set or inspect it with:
+
+```powershell
+$env:APIFY_TOKEN = "apify_api_..."
+python scripts/setup_monetization.py --dry-run
+python scripts/setup_monetization.py --apply
+```
+
+Or run **Actions → “Set Apify monetization” → Run workflow** and set `apply` to
+`true`. The workflow uses the same `APIFY_TOKEN` secret as the deploy.
+
+`src/main.py` checks the `ChargeResult` returned by `Actor.push_data`:
+
+* `SUMMARY.billing` records `pay_per_event`, `rows_returned`, `rows_saved` and
+  `rows_charged`.
+* If the user's spending limit clips the dataset, the Excel `OUTPUT` is skipped
+  so uncharged rows are not exposed through the workbook.
+
+Memory is capped in `.actor/actor.json` (`minMemoryMbytes: 2048`,
+`maxMemoryMbytes: 4096`, default 2048) to keep the start-event cost predictable.
+
+---
+
 ## Features
 
 ### Result filters

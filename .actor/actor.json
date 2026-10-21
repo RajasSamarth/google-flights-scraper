@@ -4,8 +4,11 @@
     "name": "google-flights-scraper",
     "title": "Google Flights Scraper",
     "description": "Scrape flight prices, airlines, durations, stops and times from Google Flights. Supports one-way, round-trip and multi-city searches, result filters, proxy rotation, price-history tracking and webhook alerts. Outputs structured flight records and an Excel export.",
-    "version": "1.0",
+    "version": "1.1",
     "buildTag": "latest",
+    "defaultMemoryMbytes": 2048,
+    "minMemoryMbytes": 2048,
+    "maxMemoryMbytes": 4096,
     "meta": {
         "templateId": "python-playwright",
         "generatedBy": "opencode"
