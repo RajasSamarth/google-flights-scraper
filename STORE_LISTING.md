@@ -94,6 +94,10 @@ A 100-row run costs about **$0.11**. A 500-row run costs about **$0.51**.
 That is roughly half the **$2 per 1,000 rows** charged by the leading Google
 Flights Actor, with a similar ~$0.005 start fee.
 
+> **Before the first attempt:** Apify requires payout billing info. Complete
+> **Actor → Publication → Payout billing** (tax and payment details). Until
+> then the API returns `cannot-monetize-without-payout-billing-info`.
+
 Set the pricing with the manual workflow (uses the `APIFY_TOKEN` secret):
 
 **Actions → “Set Apify monetization” → Run workflow**

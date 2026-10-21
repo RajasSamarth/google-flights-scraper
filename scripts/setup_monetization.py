@@ -144,6 +144,13 @@ def main() -> None:
 
         resp = client.put(url, headers=headers, json=payload)
         if resp.status_code not in (200, 201):
+            if "cannot-monetize-without-payout-billing-info" in resp.text:
+                raise SystemExit(
+                    "Apify requires payout billing info before monetization.\n"
+                    f"Open https://console.apify.com/actors/{args.actor_id}/publication\n"
+                    "and complete the Payout billing details, then re-run this "
+                    "workflow."
+                )
             raise SystemExit(
                 f"Failed to set pricing ({resp.status_code}): {resp.text}"
             )

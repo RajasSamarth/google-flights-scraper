@@ -118,6 +118,10 @@ events, so no manual `Actor.charge` calls are needed:
 | `apify-default-dataset-item` | $0.001/row | Once per row saved to the default dataset |
 | `apify-actor-start` | $0.0025/GB | Once per run (2 events at the default 2 GB) |
 
+> **Prerequisite:** complete **Actor → Publication → Payout billing** first.
+> Apify returns `cannot-monetize-without-payout-billing-info` until your tax
+> and payment details are set.
+
 Set or inspect it with:
 
 ```powershell
