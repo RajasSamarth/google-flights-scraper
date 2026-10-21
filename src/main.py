@@ -62,11 +62,36 @@ def _route_key(req: FlightSearchRequest) -> str:
     return f"{legs}|{req.cabin_class.value}|{pax}|{req.currency}"
 
 
-async def _post_webhook(url: str, payload: dict) -> None:
-    """Best-effort JSON webhook delivery; never breaks the run."""
+def _alert_message(payload: dict) -> str:
+    """Human-readable one-liner for Slack/Discord webhooks."""
+    event = payload.get("event")
+    if event == "price_drop":
+        return (
+            f"Price drop on {payload.get('route')}: "
+            f"{payload.get('current_min_price')} {payload.get('currency')} "
+            f"({payload.get('price_change_percent')}% vs previous "
+            f"{payload.get('previous_min_price')})"
+        )
+    if event == "actor_failed":
+        return f"Google Flights Actor failed: {payload.get('error')}"
+    return str(payload)
+
+
+async def _post_webhook(url: str, payload: dict, fmt: str = "json") -> None:
+    """Best-effort webhook delivery; never breaks the run.
+
+    ``fmt`` selects the payload shape: ``json`` (Make/n8n/Zapier), ``slack``
+    (Slack incoming webhook expects ``{"text": ...}``) or ``discord``
+    (expects ``{"content": ...}``).
+    """
+    body: dict = payload
+    if fmt == "slack":
+        body = {"text": _alert_message(payload)}
+    elif fmt == "discord":
+        body = {"content": _alert_message(payload)}
     try:
         async with httpx.AsyncClient(timeout=20) as client:
-            resp = await client.post(url, json=payload)
+            resp = await client.post(url, json=body)
             resp.raise_for_status()
         Actor.log.info("Webhook delivered to %s", url)
     except Exception as exc:  # noqa: BLE001 - alerting must not fail the run
@@ -204,6 +229,7 @@ async def _run(actor_input: dict) -> None:
 
     now = datetime.now(timezone.utc).isoformat()
     webhook = (actor_input.get("alertWebhookUrl") or "").strip() or None
+    alert_fmt = (actor_input.get("alertWebhookFormat") or "json").strip().lower()
 
     # Persist price history + fire a price-drop alert.
     if store is not None:
@@ -231,7 +257,7 @@ async def _run(actor_input: dict) -> None:
                 "currency": request.currency,
                 "legs": [leg.model_dump() for leg in request.effective_legs()],
                 "timestamp": now,
-            })
+            }, alert_fmt)
 
     Actor.log.info("Done. %s", result.get("note", ""))
 
@@ -243,6 +269,7 @@ async def main() -> None:
 
         webhook = (actor_input.get("alertWebhookUrl") or "").strip() or None
         alert_on_failure = bool(actor_input.get("alertOnFailure", True))
+        alert_fmt = (actor_input.get("alertWebhookFormat") or "json").strip().lower()
 
         try:
             await _run(actor_input)
@@ -258,5 +285,5 @@ async def main() -> None:
                     "destination": actor_input.get("destination"),
                     "outbound_date": actor_input.get("outbound_date"),
                     "timestamp": datetime.now(timezone.utc).isoformat(),
-                })
+                }, alert_fmt)
             raise

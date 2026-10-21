@@ -193,6 +193,15 @@
             "description": "Optional. HTTP endpoint (Slack, Discord, Make, n8n, etc.) that receives JSON on price drops and run failures.",
             "editor": "textfield"
         },
+        "alertWebhookFormat": {
+            "title": "Alert webhook format",
+            "type": "string",
+            "description": "Payload shape for the alert webhook. Generic JSON works with Make/n8n/Zapier; pick Slack or Discord for incoming-webhook compatibility.",
+            "editor": "select",
+            "enum": ["json", "slack", "discord"],
+            "enumTitles": ["Generic JSON", "Slack", "Discord"],
+            "default": "json"
+        },
         "alertOnFailure": {
             "title": "Alert on failure",
             "type": "boolean",

@@ -131,10 +131,12 @@ When `trackPriceHistory` is enabled, the minimum price per route is stored in th
 
 * `SUMMARY` gains `current_min_price`, `previous_min_price`,
   `price_change_percent`, `best_min_price` and `route_key`.
-* If the price drops by at least `priceDropAlertPercent` (default 10%), a JSON
-  payload is POSTed to `alertWebhookUrl` (Slack/Discord/Make/n8n/etc.).
+* If the price drops by at least `priceDropAlertPercent` (default 10%), a payload
+  is POSTed to `alertWebhookUrl`.
 * If the run throws and `alertOnFailure` is true, an `actor_failed` payload is sent
   to the same webhook.
+* `alertWebhookFormat` picks the payload shape: `json` (Make/n8n/Zapier),
+  `slack` (`{"text": ...}`) or `discord` (`{"content": ...}`).
 
 ### Scheduling
 
