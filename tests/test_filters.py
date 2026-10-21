@@ -54,3 +54,18 @@ def test_filter_departure_window():
 def test_no_filters_keeps_everything():
     records = [_rec(), _rec(airline="Air India", price=100.0)]
     assert len(apply_filters(records, _req())) == 2
+
+
+def test_filter_max_price_per_person():
+    req = _req(adults=2, max_price_per_person=5000)
+    records = [_rec(price=9000.0), _rec(price=12000.0)]
+    out = apply_filters(records, req)
+    assert len(out) == 1
+    assert out[0].price == 9000.0
+
+
+def test_per_person_filter_counts_children():
+    # 9000 total / 2 passengers = 4500 per person -> kept
+    req = _req(adults=1, children=1, max_price_per_person=5000)
+    assert len(apply_filters([_rec(price=9000.0)], req)) == 1
+

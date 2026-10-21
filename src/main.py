@@ -64,6 +64,7 @@ INPUT_FLIGHT_FIELDS = (
     # filters
     "airlines",
     "max_price",
+    "max_price_per_person",
     "max_duration_minutes",
     "departure_time_from",
     "departure_time_to",
@@ -242,6 +243,7 @@ async def _run(actor_input: dict) -> None:
     summary["filters"] = {
         "airlines": request.airlines,
         "max_price": request.max_price,
+        "max_price_per_person": request.max_price_per_person,
         "max_duration_minutes": request.max_duration_minutes,
         "departure_time_from": request.departure_time_from,
         "departure_time_to": request.departure_time_to,

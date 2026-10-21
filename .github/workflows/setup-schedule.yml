@@ -1,0 +1,60 @@
+name: Create Apify schedule
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "Schedule name"
+        required: true
+        default: "google-flights-daily"
+      cron:
+        description: "Cron expression (UTC unless timezone set)"
+        required: true
+        default: "0 8 * * *"
+      timezone:
+        description: "IANA timezone"
+        required: true
+        default: "Asia/Kolkata"
+      actor_input:
+        description: "Actor input JSON"
+        required: true
+        default: '{"departure":"BOM","destination":"DEL","outbound_date":"2026-12-01","trip_type":"one-way","cabin_class":"economy","adults":2,"currency":"INR","max_results":100,"force_fresh":true,"trackPriceHistory":true,"priceDropAlertPercent":10}'
+      webhook_url:
+        description: "Optional alert webhook URL (Discord/Slack/Make). Leave empty to skip."
+        required: false
+        default: ""
+
+jobs:
+  create-schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install --quiet httpx
+
+      - name: Create schedule on Apify
+        env:
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          ACTOR_ID: ${{ vars.APIFY_ACTOR_ID || 'arceus15~google-flights-scraper' }}
+          SCHEDULE_NAME: ${{ inputs.name }}
+          CRON: ${{ inputs.cron }}
+          TZ: ${{ inputs.timezone }}
+          ACTOR_INPUT: ${{ inputs.actor_input }}
+          WEBHOOK_URL: ${{ inputs.webhook_url }}
+        run: |
+          set -euo pipefail
+          if [ -n "$WEBHOOK_URL" ]; then
+            ACTOR_INPUT=$(printf '%s' "$ACTOR_INPUT" | jq --arg url "$WEBHOOK_URL" \
+              '.alertWebhookUrl = $url | .alertWebhookFormat = "discord"')
+          fi
+          python scripts/setup_schedule.py \
+            --actor-id "$ACTOR_ID" \
+            --name "$SCHEDULE_NAME" \
+            --cron "$CRON" \
+            --timezone "$TZ" \
+            --input "$ACTOR_INPUT"

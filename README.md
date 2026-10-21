@@ -113,9 +113,14 @@ Applied after merge/dedupe and before slicing (so `max_results` still holds):
 | Input | Meaning |
 |-------|---------|
 | `airlines` | Keep flights whose airline matches any name (case-insensitive substring) |
-| `max_price` | Keep flights at or below this price |
+| `max_price` | Keep flights at or below this total price |
+| `max_price_per_person` | Keep flights whose price ÷ passengers is at or below this value |
 | `max_duration_minutes` | Keep flights at or below this total duration |
 | `departure_time_from` / `departure_time_to` | Departure-time window (`06:00`, `6:00 AM`, …) |
+
+Google shows the total for all selected passengers. If a filter removes every
+row, the Actor logs the parsed price range and returns the **unfiltered** results
+with a `filter_warning` in `SUMMARY`, instead of silently producing an empty run.
 
 ### Apify Proxy
 
@@ -152,3 +157,21 @@ python scripts/setup_schedule.py `
 ```
 
 Or use **Apify Console → Actor → Schedules** directly.
+
+You can also create the schedule from GitHub without handling the token:
+**Actions → “Create Apify schedule” → Run workflow** (cron, timezone, input JSON,
+optional webhook URL). It uses the `APIFY_TOKEN` repository secret.
+
+### QA matrix
+
+Exercise the untested paths (round-trip, multi-city, business, nonstop, 500
+results) against the deployed Actor:
+
+```powershell
+$env:APIFY_TOKEN = "apify_api_..."
+python scripts/qa_matrix.py --actor-id arceus15~google-flights-scraper
+```
+
+It prints a pass/fail table with dataset row counts, minimum prices and filter
+warnings, and exits non-zero if any scenario returns no rows. QA runs set
+`trackPriceHistory: false` so they never pollute real price history.

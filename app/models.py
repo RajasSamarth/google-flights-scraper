@@ -72,7 +72,10 @@ class FlightSearchRequest(BaseModel):
     airlines: list[str] | None = Field(
         default=None, description="Keep only these airlines (case-insensitive substring match).")
     max_price: float | None = Field(
-        default=None, ge=0, description="Keep only flights at or below this price.")
+        default=None, ge=0, description="Keep only flights at or below this total price.")
+    max_price_per_person: float | None = Field(
+        default=None, ge=0,
+        description="Keep only flights whose per-passenger price is at or below this value.")
     max_duration_minutes: int | None = Field(
         default=None, ge=1, description="Keep only flights at or below this total duration (minutes).")
     departure_time_from: str | None = Field(

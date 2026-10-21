@@ -35,6 +35,7 @@ def cache_key(req: FlightSearchRequest) -> str:
     filters = "|".join([
         airlines,
         "" if req.max_price is None else str(req.max_price),
+        "" if req.max_price_per_person is None else str(req.max_price_per_person),
         "" if req.max_duration_minutes is None else str(req.max_duration_minutes),
         req.departure_time_from or "",
         req.departure_time_to or "",
@@ -97,6 +98,13 @@ def apply_filters(records: list[FlightRecord], req: FlightSearchRequest) -> list
 
     if req.max_price is not None:
         out = [r for r in out if r.price is not None and r.price <= req.max_price]
+
+    if req.max_price_per_person is not None:
+        passengers = max(1, req.adults + req.children + req.infants)
+        out = [
+            r for r in out
+            if r.price is not None and (r.price / passengers) <= req.max_price_per_person
+        ]
 
     if req.max_duration_minutes is not None:
         out = [
