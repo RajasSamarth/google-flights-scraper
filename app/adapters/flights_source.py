@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import random
 import re
 from datetime import date
 from typing import Protocol
+from urllib.parse import unquote, urlparse
 
 from app.models import FlightRecord, Leg
 
@@ -47,6 +49,29 @@ ARIA_NOPRICE_RE = re.compile(
     re.I | re.S,
 )
 TIME_RE = re.compile(r"(\d{1,2}:\d{2}\s*[AP]M)", re.I)
+
+
+def _proxy_settings() -> dict | None:
+    """Build a Playwright proxy dict from APIFY_PROXY_URL (set by the Actor).
+
+    The Apify SDK returns a URL like ``http://user:pass@proxy.apify.com:8000``.
+    Playwright wants the server, username and password separately.
+    """
+    raw = (os.getenv("APIFY_PROXY_URL") or "").strip()
+    if not raw:
+        return None
+    parsed = urlparse(raw)
+    if not parsed.hostname:
+        return None
+    server = f"{parsed.scheme or 'http'}://{parsed.hostname}"
+    if parsed.port:
+        server += f":{parsed.port}"
+    settings: dict = {"server": server}
+    if parsed.username:
+        settings["username"] = unquote(parsed.username)
+    if parsed.password:
+        settings["password"] = unquote(parsed.password)
+    return settings
 
 
 def _build_record(*, airline: str, dep_time: str | None, arr_time: str | None,
@@ -210,7 +235,12 @@ class PlaywrightFlightsSource:
         }
 
     async def _new_page(self, p, url: str):
-        browser = await p.chromium.launch(headless=self.headless)
+        launch_kwargs: dict = {"headless": self.headless}
+        proxy = _proxy_settings()
+        if proxy:
+            launch_kwargs["proxy"] = proxy
+            log.info("Launching browser through proxy %s", proxy.get("server"))
+        browser = await p.chromium.launch(**launch_kwargs)
         ctx = await browser.new_context(locale="en-US", user_agent=self._browser_args()["user_agent"])
         # Polite: block images/fonts to reduce load.
         await ctx.route("**/*.{png,jpg,jpeg,gif,svg,woff,woff2,ttf}", lambda r: r.abort())

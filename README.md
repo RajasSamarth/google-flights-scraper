@@ -101,3 +101,52 @@ npm install -g apify-cli
 apify login --token "<APIFY_TOKEN>"
 apify push
 ```
+
+---
+
+## Features
+
+### Result filters
+
+Applied after merge/dedupe and before slicing (so `max_results` still holds):
+
+| Input | Meaning |
+|-------|---------|
+| `airlines` | Keep flights whose airline matches any name (case-insensitive substring) |
+| `max_price` | Keep flights at or below this price |
+| `max_duration_minutes` | Keep flights at or below this total duration |
+| `departure_time_from` / `departure_time_to` | Departure-time window (`06:00`, `6:00 AM`, …) |
+
+### Apify Proxy
+
+Browser traffic is routed through **Apify Proxy** by default
+(`proxyConfiguration: { "useApifyProxy": true }`). The Actor requests a proxy URL
+from the SDK and passes it to Chromium. Set `useApifyProxy: false` to run directly
+from the Actor's IP. This is the main lever against Google blocking datacenter IPs.
+
+### Price history & alerts
+
+When `trackPriceHistory` is enabled, the minimum price per route is stored in the
+**`price-history`** named key-value store and compared with the previous run:
+
+* `SUMMARY` gains `current_min_price`, `previous_min_price`,
+  `price_change_percent`, `best_min_price` and `route_key`.
+* If the price drops by at least `priceDropAlertPercent` (default 10%), a JSON
+  payload is POSTed to `alertWebhookUrl` (Slack/Discord/Make/n8n/etc.).
+* If the run throws and `alertOnFailure` is true, an `actor_failed` payload is sent
+  to the same webhook.
+
+### Scheduling
+
+Create a native Apify schedule (runs even when your machine is off):
+
+```powershell
+$env:APIFY_TOKEN = "apify_api_..."
+python scripts/setup_schedule.py `
+  --actor-id arceus15~google-flights-scraper `
+  --cron "0 8 * * *" `
+  --timezone "Asia/Kolkata" `
+  --input '{"departure":"BOM","destination":"DEL","outbound_date":"2026-12-01"}'
+```
+
+Or use **Apify Console → Actor → Schedules** directly.

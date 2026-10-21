@@ -1,28 +1,36 @@
 """Apify Actor entry point for the Google Flights scraper.
 
-This wraps the existing FastAPI/Playwright scraping engine (the `app` package)
-so it can run as an Apify Actor:
+Wraps the existing FastAPI/Playwright scraping engine (the `app` package) so it
+can run as an Apify Actor:
 
-* Input is read from the Apify platform (see `.actor/input_schema.json`).
-* Each scraped flight is pushed to the default dataset.
-* Search metadata is stored in the key-value store under the `SUMMARY` key.
-* The rendered Excel workbook is stored in the key-value store under `OUTPUT`.
+* Reads input from the Apify platform (see `.actor/input_schema.json`).
+* Optionally routes browser traffic through Apify Proxy.
+* Pushes each scraped flight to the default dataset.
+* Stores search metadata in the key-value store under `SUMMARY`.
+* Stores the rendered Excel workbook in the key-value store under `OUTPUT`.
+* Tracks per-route minimum prices across runs (`price-history` store) and can
+  fire a webhook alert on a price drop or on failure.
 """
 from __future__ import annotations
 
+import inspect
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 from apify import Actor
 
-# Import the existing scraping engine. These imports read env vars at import
-# time, so we set sane defaults for the Apify runtime *before* importing them.
+# The engine reads these env vars at import time, so set defaults before import.
 os.environ.setdefault("USE_PLAYWRIGHT_SOURCE", "1")
 os.environ.setdefault("HEADLESS", "true")
 os.environ.setdefault("OUTPUT_DIR", "./outputs")
 
 from app.models import FlightSearchRequest  # noqa: E402
 from app.services.jobs import search_flights_direct  # noqa: E402
+
+ACTOR_NAME = "google-flights-scraper"
+PRICE_STORE_NAME = "price-history"
 
 INPUT_FLIGHT_FIELDS = (
     "departure",
@@ -39,7 +47,193 @@ INPUT_FLIGHT_FIELDS = (
     "stops",
     "max_results",
     "force_fresh",
+    # filters
+    "airlines",
+    "max_price",
+    "max_duration_minutes",
+    "departure_time_from",
+    "departure_time_to",
 )
+
+
+def _route_key(req: FlightSearchRequest) -> str:
+    legs = "+".join(f"{l.origin}-{l.destination}@{l.date}" for l in req.effective_legs())
+    pax = f"{req.adults}A{req.children}C{req.infants}I"
+    return f"{legs}|{req.cabin_class.value}|{pax}|{req.currency}"
+
+
+async def _post_webhook(url: str, payload: dict) -> None:
+    """Best-effort JSON webhook delivery; never breaks the run."""
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.post(url, json=payload)
+            resp.raise_for_status()
+        Actor.log.info("Webhook delivered to %s", url)
+    except Exception as exc:  # noqa: BLE001 - alerting must not fail the run
+        Actor.log.warning("Webhook delivery failed: %s", exc)
+
+
+async def _resolve_proxy_url(actor_input: dict) -> str | None:
+    """Create an Apify Proxy configuration and return a proxy URL (or None)."""
+    proxy_input = actor_input.get("proxyConfiguration")
+    if proxy_input is None:
+        proxy_input = {"useApifyProxy": True}
+    if isinstance(proxy_input, dict) and proxy_input.get("useApifyProxy") is False and not proxy_input.get("proxyUrls"):
+        return None
+    try:
+        config = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
+    except Exception as exc:  # noqa: BLE001
+        Actor.log.warning("Proxy configuration failed, continuing without proxy: %s", exc)
+        return None
+    if config is None:
+        return None
+    try:
+        new_url = getattr(config, "new_url", None)
+        if callable(new_url):
+            url = new_url()
+            if inspect.isawaitable(url):
+                url = await url
+            return url
+        info = await config.new_proxy_info()
+        return getattr(info, "url", None) if info else None
+    except Exception as exc:  # noqa: BLE001
+        Actor.log.warning("Could not obtain a proxy URL: %s", exc)
+        return None
+
+
+def _price_stats(flights: list[dict], history: dict) -> dict:
+    prices = [f.get("price") for f in flights if f.get("price") is not None]
+    current_min = min(prices) if prices else None
+    previous_min = history.get("last_min_price")
+    change_pct = None
+    if previous_min not in (None, 0) and current_min is not None:
+        change_pct = round((current_min - previous_min) / previous_min * 100, 2)
+    best = history.get("best_min_price")
+    if current_min is not None and (best is None or current_min < best):
+        best = current_min
+    return {
+        "current_min_price": current_min,
+        "previous_min_price": previous_min,
+        "price_change_percent": change_pct,
+        "best_min_price": best,
+    }
+
+
+async def _run(actor_input: dict) -> None:
+    payload = {
+        key: actor_input[key]
+        for key in INPUT_FLIGHT_FIELDS
+        if actor_input.get(key) is not None
+    }
+    if not payload:
+        raise ValueError(
+            "No search parameters provided. Supply departure/destination/outbound_date "
+            "or a `legs` array."
+        )
+
+    try:
+        request = FlightSearchRequest(**payload)
+    except Exception as exc:  # pydantic ValidationError
+        raise ValueError(f"Invalid input: {exc}") from exc
+
+    # Toggle live vs synthetic source before the search runs.
+    use_live = actor_input.get("usePlaywrightSource", True)
+    os.environ["USE_PLAYWRIGHT_SOURCE"] = "1" if use_live else "0"
+
+    # Proxy
+    proxy_url = await _resolve_proxy_url(actor_input)
+    if proxy_url:
+        os.environ["APIFY_PROXY_URL"] = proxy_url
+        Actor.log.info("Browser traffic will use the configured proxy.")
+    else:
+        os.environ.pop("APIFY_PROXY_URL", None)
+        Actor.log.info("Running without proxy.")
+
+    # Price history (named store persists across runs).
+    route_key = _route_key(request)
+    history: dict = {}
+    store = None
+    if bool(actor_input.get("trackPriceHistory", True)):
+        store = await Actor.open_key_value_store(name=PRICE_STORE_NAME)
+        history = await store.get_value(route_key) or {}
+
+    Actor.log.info(
+        "Starting search: %s -> %s (%s, %s)",
+        request.departure or "multi-city",
+        request.destination or "",
+        request.trip_type.value,
+        request.cabin_class.value,
+    )
+    await Actor.set_status_message("Scraping Google Flights...")
+
+    result = await search_flights_direct(request)
+    flights = result.get("flights", []) or []
+    Actor.log.info("Scraped %d flight(s).", len(flights))
+
+    if flights:
+        await Actor.push_data(flights)
+
+    # Summary (everything except the large flight array) + price analytics.
+    summary = {key: value for key, value in result.items() if key != "flights"}
+    price_stats = _price_stats(flights, history)
+    summary.update(price_stats)
+    summary["route_key"] = route_key
+    summary["filters"] = {
+        "airlines": request.airlines,
+        "max_price": request.max_price,
+        "max_duration_minutes": request.max_duration_minutes,
+        "departure_time_from": request.departure_time_from,
+        "departure_time_to": request.departure_time_to,
+    }
+    await Actor.set_value("SUMMARY", summary)
+
+    # Excel export -> key-value store.
+    file_path = result.get("file_path")
+    if file_path and Path(file_path).exists():
+        try:
+            await Actor.set_value(
+                "OUTPUT",
+                Path(file_path).read_bytes(),
+                content_type=(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                ),
+            )
+            Actor.log.info("Excel export stored in key-value store as OUTPUT.")
+        except Exception as exc:  # noqa: BLE001
+            Actor.log.warning("Could not store the Excel export: %s", exc)
+
+    now = datetime.now(timezone.utc).isoformat()
+    webhook = (actor_input.get("alertWebhookUrl") or "").strip() or None
+
+    # Persist price history + fire a price-drop alert.
+    if store is not None:
+        entries = history.get("history") or []
+        entries.append({"ts": now, "min_price": price_stats["current_min_price"]})
+        history["history"] = entries[-60:]
+        history["last_min_price"] = price_stats["current_min_price"]
+        history["best_min_price"] = price_stats["best_min_price"]
+        history["last_updated"] = now
+        history["route_key"] = route_key
+        await store.set_value(route_key, history)
+
+        threshold = float(actor_input.get("priceDropAlertPercent", 10) or 10)
+        change = price_stats["price_change_percent"]
+        if webhook and change is not None and change <= -abs(threshold):
+            await _post_webhook(webhook, {
+                "event": "price_drop",
+                "actor": ACTOR_NAME,
+                "route": route_key,
+                "previous_min_price": price_stats["previous_min_price"],
+                "current_min_price": price_stats["current_min_price"],
+                "price_change_percent": change,
+                "threshold_percent": threshold,
+                "best_min_price": price_stats["best_min_price"],
+                "currency": request.currency,
+                "legs": [leg.model_dump() for leg in request.effective_legs()],
+                "timestamp": now,
+            })
+
+    Actor.log.info("Done. %s", result.get("note", ""))
 
 
 async def main() -> None:
@@ -47,60 +241,22 @@ async def main() -> None:
         actor_input = await Actor.get_input() or {}
         Actor.log.info("Actor input: %s", actor_input)
 
-        # Build the request payload (ignore Apify-only keys like usePlaywrightSource).
-        payload = {
-            key: actor_input[key]
-            for key in INPUT_FLIGHT_FIELDS
-            if actor_input.get(key) is not None
-        }
-
-        if not payload:
-            raise ValueError(
-                "No search parameters provided. Supply departure/destination/outbound_date "
-                "or a `legs` array."
-            )
+        webhook = (actor_input.get("alertWebhookUrl") or "").strip() or None
+        alert_on_failure = bool(actor_input.get("alertOnFailure", True))
 
         try:
-            request = FlightSearchRequest(**payload)
-        except Exception as exc:  # pydantic ValidationError
-            raise ValueError(f"Invalid input: {exc}") from exc
-
-        # Toggle the live vs synthetic source *before* the search runs, since the
-        # engine reads this env var at call time.
-        use_live = actor_input.get("usePlaywrightSource", True)
-        os.environ["USE_PLAYWRIGHT_SOURCE"] = "1" if use_live else "0"
-
-        Actor.log.info(
-            "Starting search: %s -> %s (%s, %s)",
-            request.departure or "multi-city",
-            request.destination or "",
-            request.trip_type.value,
-            request.cabin_class.value,
-        )
-
-        result = await search_flights_direct(request)
-
-        flights = result.get("flights", []) or []
-        Actor.log.info("Scraped %d flight(s).", len(flights))
-
-        if flights:
-            await Actor.push_data(flights)
-
-        # Metadata (everything except the (large) flight array).
-        summary = {key: value for key, value in result.items() if key != "flights"}
-        await Actor.set_value("SUMMARY", summary)
-
-        # Store the Excel export in the key-value store for easy download.
-        file_path = result.get("file_path")
-        if file_path and Path(file_path).exists():
-            excel_bytes = Path(file_path).read_bytes()
-            await Actor.set_value(
-                "OUTPUT",
-                excel_bytes,
-                content_type=(
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                ),
-            )
-            Actor.log.info("Excel export stored in key-value store as OUTPUT.")
-
-        Actor.log.info("Done. %s", result.get("note", ""))
+            await _run(actor_input)
+        except Exception as exc:
+            Actor.log.exception("Actor run failed")
+            if webhook and alert_on_failure:
+                await _post_webhook(webhook, {
+                    "event": "actor_failed",
+                    "actor": ACTOR_NAME,
+                    "run_id": os.getenv("ACTOR_RUN_ID"),
+                    "error": str(exc),
+                    "departure": actor_input.get("departure"),
+                    "destination": actor_input.get("destination"),
+                    "outbound_date": actor_input.get("outbound_date"),
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+            raise

@@ -130,10 +130,73 @@
             "description": "Ignore the short-lived result cache and scrape live. Prices change every few minutes.",
             "default": false
         },
+        "airlines": {
+            "title": "Airlines filter",
+            "type": "array",
+            "description": "Optional. Keep only flights whose airline matches one of these names (case-insensitive substring, e.g. 'IndiGo', 'Air India').",
+            "editor": "stringList",
+            "items": { "type": "string" }
+        },
+        "max_price": {
+            "title": "Max price",
+            "type": "number",
+            "description": "Optional. Keep only flights at or below this price (in the chosen currency).",
+            "minimum": 0
+        },
+        "max_duration_minutes": {
+            "title": "Max duration (minutes)",
+            "type": "integer",
+            "description": "Optional. Keep only flights whose total duration is at or below this many minutes (e.g. 300 = 5 hours).",
+            "minimum": 1
+        },
+        "departure_time_from": {
+            "title": "Departure after",
+            "type": "string",
+            "description": "Optional. Earliest departure time, e.g. '06:00' or '6:00 AM'.",
+            "editor": "textfield"
+        },
+        "departure_time_to": {
+            "title": "Departure before",
+            "type": "string",
+            "description": "Optional. Latest departure time, e.g. '22:00' or '10:00 PM'.",
+            "editor": "textfield"
+        },
+        "proxyConfiguration": {
+            "title": "Proxy configuration",
+            "type": "object",
+            "description": "Proxy used for browser traffic. Apify Proxy is used by default. Disable it to run directly from the Actor's IP.",
+            "editor": "proxy",
+            "default": { "useApifyProxy": true }
+        },
         "usePlaywrightSource": {
             "title": "Use live Playwright scraping",
             "type": "boolean",
             "description": "When enabled (default), scrapes Google Flights live with a real browser. Disable to use the synthetic data source (useful for testing).",
+            "default": true
+        },
+        "trackPriceHistory": {
+            "title": "Track price history",
+            "type": "boolean",
+            "description": "Persist the minimum price per route across runs in the 'price-history' key-value store and compute price changes.",
+            "default": true
+        },
+        "priceDropAlertPercent": {
+            "title": "Price-drop alert threshold (%)",
+            "type": "number",
+            "description": "Send a webhook alert when the minimum price drops by at least this percentage versus the previous run.",
+            "default": 10,
+            "minimum": 0
+        },
+        "alertWebhookUrl": {
+            "title": "Alert webhook URL",
+            "type": "string",
+            "description": "Optional. HTTP endpoint (Slack, Discord, Make, n8n, etc.) that receives JSON on price drops and run failures.",
+            "editor": "textfield"
+        },
+        "alertOnFailure": {
+            "title": "Alert on failure",
+            "type": "boolean",
+            "description": "Send a webhook notification when the run fails. Requires an alert webhook URL.",
             "default": true
         }
     },

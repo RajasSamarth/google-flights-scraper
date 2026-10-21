@@ -6,12 +6,15 @@ Lessons applied:
 3. Enrich via own-tab (source.enrich) with Semaphore, no click choreography.
 5. Cache (route+date+class+pax)+legs_exhausted, reuse only if fresh AND complete.
 7. 429/bot-block: per-minute throttle + backoff [1,2,4,8,15,30]+jitter, 3 retries scrape-level.
+8. Optional post-scrape filters (airline/price/duration/departure window), applied
+   after merge+dedupe and before slicing.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import random
+import re
 import time
 from datetime import datetime
 
@@ -28,7 +31,15 @@ _cache: dict[str, tuple[float, list[FlightRecord], bool]] = {}  # key -> (ts, re
 def cache_key(req: FlightSearchRequest) -> str:
     legs = "+".join(f"{l.origin}-{l.destination}@{l.date}" for l in req.effective_legs())
     pax = f"{req.adults}A{req.children}C{req.infants}I"
-    return f"{legs}|{req.cabin_class.value}|{pax}|{req.currency}|{req.stops}"
+    airlines = ",".join(sorted(a.strip().lower() for a in req.airlines)) if req.airlines else ""
+    filters = "|".join([
+        airlines,
+        "" if req.max_price is None else str(req.max_price),
+        "" if req.max_duration_minutes is None else str(req.max_duration_minutes),
+        req.departure_time_from or "",
+        req.departure_time_to or "",
+    ])
+    return f"{legs}|{req.cabin_class.value}|{pax}|{req.currency}|{req.stops}|{filters}"
 
 
 def cache_get(key: str) -> list[FlightRecord] | None:
@@ -50,6 +61,65 @@ def cache_set(key: str, recs: list[FlightRecord], exhausted: bool) -> None:
         return
     if exhausted:  # Lesson 5/10: cache only complete, never poison with partial
         _cache[key] = (time.time(), list(recs), exhausted)
+
+
+_CLOCK_RE = re.compile(r"^(\d{1,2}):(\d{2})\s*(AM|PM)?$", re.I)
+
+
+def parse_clock(value: str | None) -> int | None:
+    """Parse '14:30', '2:30 PM' or '11:15 AM' into minutes since midnight."""
+    if not value:
+        return None
+    # Google uses regular, narrow no-break and no-break spaces in times.
+    cleaned = re.sub(r"[\s\u202f\u00a0]+", " ", str(value)).strip().upper()
+    m = _CLOCK_RE.match(cleaned)
+    if not m:
+        return None
+    hour, minute = int(m.group(1)), int(m.group(2))
+    ampm = (m.group(3) or "").upper()
+    if ampm == "PM" and hour != 12:
+        hour += 12
+    elif ampm == "AM" and hour == 12:
+        hour = 0
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return hour * 60 + minute
+
+
+def apply_filters(records: list[FlightRecord], req: FlightSearchRequest) -> list[FlightRecord]:
+    """Apply optional post-scrape filters after merge/dedupe, before slicing."""
+    out = records
+
+    if req.airlines:
+        wanted = [a.strip().lower() for a in req.airlines if a and a.strip()]
+        if wanted:
+            out = [r for r in out if any(w in (r.airline or "").lower() for w in wanted)]
+
+    if req.max_price is not None:
+        out = [r for r in out if r.price is not None and r.price <= req.max_price]
+
+    if req.max_duration_minutes is not None:
+        out = [
+            r for r in out
+            if r.duration_min is not None and r.duration_min <= req.max_duration_minutes
+        ]
+
+    start = parse_clock(req.departure_time_from)
+    end = parse_clock(req.departure_time_to)
+    if start is not None or end is not None:
+        kept: list[FlightRecord] = []
+        for r in out:
+            dep = parse_clock(r.dep_time)
+            if dep is None:
+                continue
+            if start is not None and dep < start:
+                continue
+            if end is not None and dep > end:
+                continue
+            kept.append(r)
+        out = kept
+
+    return out
 
 
 class Throttle:
@@ -100,7 +170,7 @@ async def _scrape_leg_with_retry(source: BusinessDataSource, leg, params: dict):
 
 
 async def collect(req: FlightSearchRequest, source: BusinessDataSource) -> tuple[list[FlightRecord], dict]:
-    """Fan-out per leg, enrich with capped tabs, merge/dedupe, slice AFTER merge."""
+    """Fan-out per leg, enrich with capped tabs, merge/dedupe, filter, slice AFTER merge."""
     key = cache_key(req)
     if not req.force_fresh:
         cached = cache_get(key)
@@ -159,8 +229,9 @@ async def collect(req: FlightSearchRequest, source: BusinessDataSource) -> tuple
             merged.append(r)
 
     merged = clean_all(merged)
+    merged = apply_filters(merged, req)
     cache_set(key, merged, legs_exhausted)
-    # total_available = unique post-dedupe (raw aria nodes duplicate each flight ~5x).
+    # total_available = unique post-dedupe/filter count (raw aria nodes duplicate ~5x).
     return _slice(merged, req.max_results), {
         "cached": False, "legs_exhausted": legs_exhausted,
         "total_available": len(merged), "raw_total": raw_total,

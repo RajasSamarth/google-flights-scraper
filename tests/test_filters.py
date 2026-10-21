@@ -1,0 +1,56 @@
+"""Tests for post-scrape result filters."""
+from app.models import FlightRecord, FlightSearchRequest
+from app.services.collector import apply_filters, parse_clock
+
+
+def _rec(**kwargs) -> FlightRecord:
+    base = {
+        "airline": "IndiGo",
+        "dep_airport": "BOM",
+        "arr_airport": "DEL",
+        "flight_date": "2026-12-01",
+        "dep_time": "08:00 AM",
+        "price": 5000.0,
+        "duration_min": 120,
+    }
+    base.update(kwargs)
+    return FlightRecord(**base)
+
+
+def _req(**kwargs) -> FlightSearchRequest:
+    base = {"departure": "BOM", "destination": "DEL", "outbound_date": "2026-12-01"}
+    base.update(kwargs)
+    return FlightSearchRequest(**base)
+
+
+def test_parse_clock_variants():
+    assert parse_clock("08:00 AM") == 480
+    assert parse_clock("14:30") == 870
+    assert parse_clock("12:00 AM") == 0
+    assert parse_clock("12:00 PM") == 720
+    assert parse_clock("bad") is None
+
+
+def test_filter_by_airline_price_and_duration():
+    req = _req(airlines=["indigo"], max_price=6000, max_duration_minutes=180)
+    records = [
+        _rec(),
+        _rec(airline="Air India", price=4000.0, duration_min=200),
+        _rec(price=9000.0),
+    ]
+    out = apply_filters(records, req)
+    assert len(out) == 1
+    assert out[0].airline == "IndiGo"
+
+
+def test_filter_departure_window():
+    req = _req(departure_time_from="06:00", departure_time_to="10:00")
+    records = [_rec(dep_time="08:00 AM"), _rec(dep_time="11:00 AM")]
+    out = apply_filters(records, req)
+    assert len(out) == 1
+    assert out[0].dep_time == "08:00 AM"
+
+
+def test_no_filters_keeps_everything():
+    records = [_rec(), _rec(airline="Air India", price=100.0)]
+    assert len(apply_filters(records, _req())) == 2

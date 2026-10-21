@@ -68,6 +68,18 @@ class FlightSearchRequest(BaseModel):
     # and force a fresh live scrape for this search.
     force_fresh: bool = Field(default=False)
 
+    # Optional post-scrape result filters (applied after merge/dedupe, before slicing).
+    airlines: list[str] | None = Field(
+        default=None, description="Keep only these airlines (case-insensitive substring match).")
+    max_price: float | None = Field(
+        default=None, ge=0, description="Keep only flights at or below this price.")
+    max_duration_minutes: int | None = Field(
+        default=None, ge=1, description="Keep only flights at or below this total duration (minutes).")
+    departure_time_from: str | None = Field(
+        default=None, description="Earliest departure time, HH:MM or 'h:mm AM/PM'.")
+    departure_time_to: str | None = Field(
+        default=None, description="Latest departure time, HH:MM or 'h:mm AM/PM'.")
+
     @field_validator("departure", "destination", mode="before")
     @classmethod
     def _upper_opt(cls, v):
