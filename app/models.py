@@ -82,6 +82,8 @@ class FlightSearchRequest(BaseModel):
         default=None, description="Earliest departure time, HH:MM or 'h:mm AM/PM'.")
     departure_time_to: str | None = Field(
         default=None, description="Latest departure time, HH:MM or 'h:mm AM/PM'.")
+    sort_by: Literal["google", "price", "duration", "departure", "arrival"] = Field(
+        default="google", description="Result order; 'google' keeps Google's ranking.")
 
     @field_validator("departure", "destination", mode="before")
     @classmethod

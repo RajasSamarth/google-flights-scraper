@@ -1,5 +1,9 @@
 # Google Flights Scraper API (FastAPI + Playwright + openpyxl)
 
+> **Internal README.** The public Apify Store page uses `.actor/README.md`.
+> Keep setup, architecture, CI and credential details here only. Never put
+> tokens, webhook URLs or local-run commands in `.actor/README.md`.
+
 Respect Google ToS. Prefer SerpApi/Amadeus/Duffel if available. No CAPTCHA bypass.
 
 ## Run
@@ -121,6 +125,15 @@ Applied after merge/dedupe and before slicing (so `max_results` still holds):
 Google shows the total for all selected passengers. If a filter removes every
 row, the Actor logs the parsed price range and returns the **unfiltered** results
 with a `filter_warning` in `SUMMARY`, instead of silently producing an empty run.
+
+### Sorting and relative dates
+
+`sort_by` orders results by `google` (default), `price`, `duration`, `departure`
+or `arrival`; unpriced/unparseable rows sort last.
+
+`depart_days_ahead` (N days from the run day) and `trip_length_days` (return N
+days later, switches to round-trip) keep scheduled searches from going stale.
+Both are ignored for multi-city, whose legs carry explicit dates.
 
 ### Apify Proxy
 

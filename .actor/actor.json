@@ -10,6 +10,7 @@
         "templateId": "python-playwright",
         "generatedBy": "opencode"
     },
+    "readme": "./README.md",
     "inputSchema": "./input_schema.json",
     "outputSchema": "./output_schema.json",
     "storages": {

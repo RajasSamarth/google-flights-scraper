@@ -87,6 +87,24 @@ def parse_clock(value: str | None) -> int | None:
     return hour * 60 + minute
 
 
+def _time_key(value: str | None) -> tuple[bool, int]:
+    minutes = parse_clock(value)
+    return (minutes is None, minutes or 0)
+
+
+def sort_records(records: list[FlightRecord], sort_by: str) -> list[FlightRecord]:
+    """Order results for presentation; unknown values keep Google's order."""
+    if sort_by == "price":
+        return sorted(records, key=lambda r: (r.price is None, r.price or 0.0))
+    if sort_by == "duration":
+        return sorted(records, key=lambda r: (r.duration_min is None, r.duration_min or 0))
+    if sort_by == "departure":
+        return sorted(records, key=lambda r: _time_key(r.dep_time))
+    if sort_by == "arrival":
+        return sorted(records, key=lambda r: _time_key(r.arr_time))
+    return records
+
+
 def apply_filters(records: list[FlightRecord], req: FlightSearchRequest) -> list[FlightRecord]:
     """Apply optional post-scrape filters after merge/dedupe, before slicing."""
     out = records
@@ -184,7 +202,7 @@ async def collect(req: FlightSearchRequest, source: BusinessDataSource) -> tuple
         cached = cache_get(key)
         if cached is not None:
             log.info("Cache hit (complete+fresh): %s", key)
-            return _slice(cached, req.max_results), {"cached": True, "legs_exhausted": True, "total_available": len(cached)}
+            return _slice(sort_records(cached, req.sort_by), req.max_results), {"cached": True, "legs_exhausted": True, "total_available": len(cached)}
     else:
         log.info("force_fresh: skipping cache for %s", key)
 
@@ -265,7 +283,7 @@ async def collect(req: FlightSearchRequest, source: BusinessDataSource) -> tuple
         filtered = merged
     cache_set(key, filtered, legs_exhausted)
     # total_available = unique post-dedupe/filter count (raw aria nodes duplicate ~5x).
-    return _slice(filtered, req.max_results), {
+    return _slice(sort_records(filtered, req.sort_by), req.max_results), {
         "cached": False, "legs_exhausted": legs_exhausted,
         "total_available": len(filtered), "raw_total": raw_total,
         "price_stats": price_stats, "filter_warning": filter_warning,

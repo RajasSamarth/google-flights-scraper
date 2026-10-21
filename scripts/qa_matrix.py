@@ -69,6 +69,10 @@ def scenarios(outbound: str, return_date: str) -> list[tuple[str, dict]]:
             "departure": "BOM", "destination": "DEL", "outbound_date": outbound,
             "max_results": 500,
         }),
+        ("relative-dates-30d", {
+            "departure": "BOM", "destination": "DEL",
+            "depart_days_ahead": 30, "trip_length_days": 7,
+        }),
     ]
 
 

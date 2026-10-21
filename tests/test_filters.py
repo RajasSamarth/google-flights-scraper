@@ -1,6 +1,6 @@
 """Tests for post-scrape result filters."""
 from app.models import FlightRecord, FlightSearchRequest
-from app.services.collector import apply_filters, parse_clock
+from app.services.collector import apply_filters, parse_clock, sort_records
 
 
 def _rec(**kwargs) -> FlightRecord:
@@ -68,4 +68,21 @@ def test_per_person_filter_counts_children():
     # 9000 total / 2 passengers = 4500 per person -> kept
     req = _req(adults=1, children=1, max_price_per_person=5000)
     assert len(apply_filters([_rec(price=9000.0)], req)) == 1
+
+
+def test_sort_by_price_puts_unpriced_last():
+    records = [_rec(price=None), _rec(price=9000.0), _rec(price=4000.0)]
+    out = sort_records(records, "price")
+    assert [r.price for r in out] == [4000.0, 9000.0, None]
+
+
+def test_sort_by_departure_time():
+    records = [_rec(dep_time="11:00 AM"), _rec(dep_time="06:30 AM"), _rec(dep_time=None)]
+    out = sort_records(records, "departure")
+    assert [r.dep_time for r in out] == ["06:30 AM", "11:00 AM", None]
+
+
+def test_sort_google_keeps_order():
+    records = [_rec(price=9000.0), _rec(price=4000.0)]
+    assert sort_records(records, "google") == records
 

@@ -30,7 +30,7 @@ os.environ.setdefault("OUTPUT_DIR", "./outputs")
 
 from app.models import FlightSearchRequest  # noqa: E402
 from app.services.jobs import search_flights_direct  # noqa: E402
-from .actor_utils import effective_format, record_key  # noqa: E402
+from .actor_utils import apply_relative_dates, effective_format, record_key  # noqa: E402
 
 # Surface the engine's INFO/WARNING logs in the Apify run log.
 _app_log = logging.getLogger("app")
@@ -68,6 +68,7 @@ INPUT_FLIGHT_FIELDS = (
     "max_duration_minutes",
     "departure_time_from",
     "departure_time_to",
+    "sort_by",
 )
 
 
@@ -165,6 +166,7 @@ async def _run(actor_input: dict) -> None:
         for key in INPUT_FLIGHT_FIELDS
         if actor_input.get(key) is not None
     }
+    payload = apply_relative_dates(payload, actor_input)
     if not payload:
         raise ValueError(
             "No search parameters provided. Supply departure/destination/outbound_date "
@@ -247,6 +249,7 @@ async def _run(actor_input: dict) -> None:
         "max_duration_minutes": request.max_duration_minutes,
         "departure_time_from": request.departure_time_from,
         "departure_time_to": request.departure_time_to,
+        "sort_by": request.sort_by,
     }
     await Actor.set_value("SUMMARY", summary)
 

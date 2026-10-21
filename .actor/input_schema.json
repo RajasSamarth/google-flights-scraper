@@ -31,6 +31,20 @@
             "description": "Return date (YYYY-MM-DD). Required only for round-trip searches.",
             "editor": "textfield"
         },
+        "depart_days_ahead": {
+            "title": "Depart in (days)",
+            "type": "integer",
+            "description": "Optional. Depart this many days after the run starts instead of a fixed outbound date. Ideal for schedules: the search keeps moving forward. Ignored for multi-city.",
+            "minimum": 0,
+            "maximum": 365
+        },
+        "trip_length_days": {
+            "title": "Trip length (days)",
+            "type": "integer",
+            "description": "Optional. Return this many days after departure and switch to round-trip. Works with 'Depart in (days)' or a fixed outbound date. Ignored for multi-city.",
+            "minimum": 1,
+            "maximum": 365
+        },
         "legs": {
             "title": "Multi-city legs",
             "type": "array",
@@ -166,6 +180,15 @@
             "type": "string",
             "description": "Optional. Latest departure time, e.g. '22:00' or '10:00 PM'.",
             "editor": "textfield"
+        },
+        "sort_by": {
+            "title": "Sort results by",
+            "type": "string",
+            "description": "Order of the returned flights. 'Google ranking' keeps Google's own order.",
+            "editor": "select",
+            "enum": ["google", "price", "duration", "departure", "arrival"],
+            "enumTitles": ["Google ranking", "Price (lowest first)", "Duration (shortest first)", "Departure time", "Arrival time"],
+            "default": "google"
         },
         "proxyConfiguration": {
             "title": "Proxy configuration",

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from datetime import date, timedelta
 from urllib.parse import urlparse
 
 _DISALLOWED = re.compile(r"[^A-Za-z0-9!\-_.'()]")
@@ -22,6 +23,43 @@ def record_key(route_key: str) -> str:
     safe = _DISALLOWED.sub("-", route_key)
     digest = hashlib.sha1(route_key.encode("utf-8")).hexdigest()[:12]
     return f"{safe[:200]}-{digest}"
+
+
+def apply_relative_dates(
+    payload: dict,
+    actor_input: dict,
+    today: date | None = None,
+) -> dict:
+    """Resolve ``depart_days_ahead`` / ``trip_length_days`` into real dates.
+
+    Relative dates keep scheduled runs searching ahead instead of a fixed date
+    that eventually falls into the past. Multi-city searches are left untouched
+    because each leg carries its own explicit date.
+    """
+    out = dict(payload)
+    trip_type = out.get("trip_type") or actor_input.get("trip_type") or "one-way"
+    if trip_type == "multi-city":
+        return out
+
+    days_ahead = actor_input.get("depart_days_ahead")
+    trip_length = actor_input.get("trip_length_days")
+    if days_ahead is None and trip_length is None:
+        return out
+
+    base = today or date.today()
+    depart: date | None = None
+    if days_ahead is not None:
+        depart = base + timedelta(days=int(days_ahead))
+        out["outbound_date"] = depart.isoformat()
+
+    if trip_length is not None:
+        if depart is None and out.get("outbound_date"):
+            depart = date.fromisoformat(str(out["outbound_date"]))
+        if depart is not None:
+            out["return_date"] = (depart + timedelta(days=int(trip_length))).isoformat()
+            out["trip_type"] = "round-trip"
+
+    return out
 
 
 def effective_format(url: str, fmt: str = "json") -> str:
