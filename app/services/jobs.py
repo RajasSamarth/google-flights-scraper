@@ -82,6 +82,7 @@ async def execute_search(job_id: str, req: FlightSearchRequest) -> dict:
             "file_path": fpath,
             "download_url": f"/download/{job_id}",
             "cached": bool(meta.get("cached", False)),
+            "raw_total": int(meta.get("raw_total", 0) or 0),
             "scraped_at": scraped_at,
             "flights": flights_dump,
         }

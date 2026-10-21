@@ -433,6 +433,31 @@ class PlaywrightFlightsSource:
             final = last_count
         return {"view_more_clicks": clicks, "aria_nodes": final}
 
+    async def _diagnose_empty_page(self, page, leg) -> None:
+        """Log why a page yielded no flights (consent, captcha, slow render)."""
+        try:
+            title = await page.title()
+            html = await page.content()
+            lowered = html.lower()
+            signals = [
+                marker
+                for marker in (
+                    "unusual traffic",
+                    "recaptcha",
+                    "not a robot",
+                    "before you continue",
+                    "consent.google",
+                    "sorry/index",
+                )
+                if marker in lowered
+            ]
+            log.warning(
+                "No flights parsed for %s: title=%r url=%s html=%d bytes signals=%s",
+                leg, title, page.url, len(html), signals or "none",
+            )
+        except Exception as exc:  # diagnostics must never break the scrape
+            log.warning("Empty-page diagnostics failed for %s: %s", leg, exc)
+
     async def search_leg(self, leg: Leg, params: dict) -> tuple[list[FlightRecord], dict]:
         try:
             from playwright.async_api import async_playwright
@@ -454,6 +479,15 @@ class PlaywrightFlightsSource:
                 await self._select_passengers(page, params)
                 # Wait for cards to reload with the chosen dropdown settings
                 await page.wait_for_timeout(3500)
+                # Residential proxies add latency: give results time to render
+                # before parsing instead of silently returning zero rows.
+                try:
+                    await page.wait_for_selector(
+                        "[aria-label*='Select flight'], [aria-label*='flight with']",
+                        timeout=20000,
+                    )
+                except Exception:
+                    pass
                 exhaust = await self._exhaust_results(page)
                 # Primary: structured aria-labels ("flight with" / "Select flight").
                 # Price-less cards are KEPT with price_missing=True (flagged, never dropped).
@@ -504,6 +538,8 @@ class PlaywrightFlightsSource:
                             feeds_done.append("main-text-fallback")
                     except Exception as e:
                         log.warning("Fallback feed failed for %s: %s", leg, e)
+                if not recs:
+                    await self._diagnose_empty_page(page, leg)
                 if not feeds_done:
                     feeds_done.append("empty")
                 log.info("Leg %s exhausted: %s (clicks=%s nodes=%s recs=%d)",

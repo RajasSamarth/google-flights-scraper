@@ -14,9 +14,11 @@ can run as an Apify Actor:
 from __future__ import annotations
 
 import inspect
+import logging
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 from apify import Actor
@@ -28,6 +30,18 @@ os.environ.setdefault("OUTPUT_DIR", "./outputs")
 
 from app.models import FlightSearchRequest  # noqa: E402
 from app.services.jobs import search_flights_direct  # noqa: E402
+from .actor_utils import effective_format, record_key  # noqa: E402
+
+# Surface the engine's INFO/WARNING logs in the Apify run log.
+_app_log = logging.getLogger("app")
+_app_log.setLevel(logging.INFO)
+if not _app_log.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(
+        logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    )
+    _app_log.addHandler(_handler)
+    _app_log.propagate = False
 
 ACTOR_NAME = "google-flights-scraper"
 PRICE_STORE_NAME = "price-history"
@@ -78,12 +92,8 @@ def _alert_message(payload: dict) -> str:
 
 
 async def _post_webhook(url: str, payload: dict, fmt: str = "json") -> None:
-    """Best-effort webhook delivery; never breaks the run.
-
-    ``fmt`` selects the payload shape: ``json`` (Make/n8n/Zapier), ``slack``
-    (Slack incoming webhook expects ``{"text": ...}``) or ``discord``
-    (expects ``{"content": ...}``).
-    """
+    """Best-effort webhook delivery; never breaks the run."""
+    fmt = effective_format(url, fmt)
     body: dict = payload
     if fmt == "slack":
         body = {"text": _alert_message(payload)}
@@ -103,7 +113,11 @@ async def _resolve_proxy_url(actor_input: dict) -> str | None:
     proxy_input = actor_input.get("proxyConfiguration")
     if proxy_input is None:
         proxy_input = {"useApifyProxy": True}
-    if isinstance(proxy_input, dict) and proxy_input.get("useApifyProxy") is False and not proxy_input.get("proxyUrls"):
+    if (
+        isinstance(proxy_input, dict)
+        and proxy_input.get("useApifyProxy") is False
+        and not proxy_input.get("proxyUrls")
+    ):
         return None
     try:
         config = await Actor.create_proxy_configuration(actor_proxy_input=proxy_input)
@@ -169,18 +183,27 @@ async def _run(actor_input: dict) -> None:
     proxy_url = await _resolve_proxy_url(actor_input)
     if proxy_url:
         os.environ["APIFY_PROXY_URL"] = proxy_url
-        Actor.log.info("Browser traffic will use the configured proxy.")
+        Actor.log.info(
+            "Browser traffic will use proxy %s.",
+            urlparse(proxy_url).hostname or "unknown",
+        )
     else:
         os.environ.pop("APIFY_PROXY_URL", None)
         Actor.log.info("Running without proxy.")
 
-    # Price history (named store persists across runs).
+    # Price history (named store persists across runs). Analytics must never
+    # break a scrape, so any storage error is downgraded to a warning.
     route_key = _route_key(request)
+    history_key = record_key(route_key)
     history: dict = {}
     store = None
     if bool(actor_input.get("trackPriceHistory", True)):
-        store = await Actor.open_key_value_store(name=PRICE_STORE_NAME)
-        history = await store.get_value(route_key) or {}
+        try:
+            store = await Actor.open_key_value_store(name=PRICE_STORE_NAME)
+            history = await store.get_value(history_key) or {}
+        except Exception as exc:  # noqa: BLE001
+            Actor.log.warning("Price history unavailable: %s", exc)
+            store, history = None, {}
 
     Actor.log.info(
         "Starting search: %s -> %s (%s, %s)",
@@ -193,7 +216,10 @@ async def _run(actor_input: dict) -> None:
 
     result = await search_flights_direct(request)
     flights = result.get("flights", []) or []
-    Actor.log.info("Scraped %d flight(s).", len(flights))
+    raw_total = int(result.get("raw_total", len(flights)) or 0)
+    Actor.log.info(
+        "Scraped %d flight(s) (%d raw row(s) before filters).", len(flights), raw_total
+    )
 
     if flights:
         await Actor.push_data(flights)
@@ -203,6 +229,7 @@ async def _run(actor_input: dict) -> None:
     price_stats = _price_stats(flights, history)
     summary.update(price_stats)
     summary["route_key"] = route_key
+    summary["record_key"] = history_key
     summary["filters"] = {
         "airlines": request.airlines,
         "max_price": request.max_price,
@@ -231,6 +258,17 @@ async def _run(actor_input: dict) -> None:
     webhook = (actor_input.get("alertWebhookUrl") or "").strip() or None
     alert_fmt = (actor_input.get("alertWebhookFormat") or "json").strip().lower()
 
+    # A live run that parsed zero rows means Google was not scraped successfully
+    # (consent/captcha/proxy block). Fail loudly instead of reporting success.
+    if not flights and use_live and raw_total == 0:
+        raise RuntimeError(
+            "Google Flights returned no results. The page was likely a consent "
+            "screen or bot check, the proxy IP was blocked, or results had not "
+            "rendered. Try again, switch the proxy group, or retry without proxy."
+        )
+    if not flights:
+        Actor.log.warning("No flights matched the requested filters.")
+
     # Persist price history + fire a price-drop alert.
     if store is not None:
         entries = history.get("history") or []
@@ -240,7 +278,10 @@ async def _run(actor_input: dict) -> None:
         history["best_min_price"] = price_stats["best_min_price"]
         history["last_updated"] = now
         history["route_key"] = route_key
-        await store.set_value(route_key, history)
+        try:
+            await store.set_value(history_key, history)
+        except Exception as exc:  # noqa: BLE001
+            Actor.log.warning("Could not persist price history: %s", exc)
 
         threshold = float(actor_input.get("priceDropAlertPercent", 10) or 10)
         change = price_stats["price_change_percent"]
@@ -265,7 +306,9 @@ async def _run(actor_input: dict) -> None:
 async def main() -> None:
     async with Actor:
         actor_input = await Actor.get_input() or {}
-        Actor.log.info("Actor input: %s", actor_input)
+        # Never log the webhook URL: it is a bearer credential.
+        safe_input = {k: v for k, v in actor_input.items() if k != "alertWebhookUrl"}
+        Actor.log.info("Actor input: %s", safe_input)
 
         webhook = (actor_input.get("alertWebhookUrl") or "").strip() or None
         alert_on_failure = bool(actor_input.get("alertOnFailure", True))
